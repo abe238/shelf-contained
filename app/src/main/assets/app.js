@@ -325,7 +325,7 @@
     places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
-  function closeBook() { save(); closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { leave(); save(); closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -462,7 +462,9 @@
   // at: {offset} a character position, {last:true}, {id} a link target, or {part} a 0 to 1 fraction
   // All three must be ready before layout. When one arrives later, WebView 106 keeps some of the old page breaks and text moves.
   function faces(f) { return Promise.all(['', 'italic ', 'bold '].map(function (k) { return document.fonts.load(k + '19px ' + f).catch(function () { console.log('font failed ' + k + f); }); })); }
-  function show(i, at) {
+  // ours: read aloud goes on to the next chapter by itself. Then the place is kept back until the first words of the chapter are spoken.
+  function show(i, at, ours) {
+    if (!ours) leave();
     if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
     save(); // The last page turns may still wait to be saved.
     var my = ++token; busy = true;
@@ -474,7 +476,7 @@
       return imagesReady(my).then(function () {
         if (my !== token) return;
         if (moved()) measure(); // The screen was turned while the pictures loaded.
-        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); save(); noteMove();
+        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); if (ours) unheard = true; else save();
         // Only the neighbors stay in memory. Old tablets have little of it.
         Object.keys(cache).forEach(function (k) { if (/^\d+$/.test(k) && Math.abs(k - i) > 1) delete cache[k]; });
         setTimeout(function () { if (my === token && i + 1 < meta.spine.length) prepare(i + 1); }, 400);
@@ -544,22 +546,22 @@
     $('where').textContent = chapterName(); $('seek').value = progress() * 1000;
     var marked = markAt() >= 0; $('mark').className = marked ? 'on' : ''; $('mark').setAttribute('aria-pressed', marked);
   }
-  var saveTimer;
+  var saveTimer, unheard = false;
   window.save = function () {
-    clearTimeout(saveTimer); if (!book || busy || chap < 0) return;
+    clearTimeout(saveTimer); if (!book || busy || unheard || chap < 0) return;
     var p = places[book.id], at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
     p.done = !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
   };
-  function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); noteMove(); }
-  function noteMove() { if (window.Shelf && Shelf.read.moved) Shelf.read.moved(); } // A turn or a jump, not a new layout of the same text.
+  function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+  function leave() { unheard = false; if (window.Shelf && Shelf.read.left) Shelf.read.left(); } // The person goes somewhere. Called before anything moves or loads, so reading aloud ends at once.
   function turn(d) {
-    if (busy) return;
+    leave(); if (busy) return;
     if (page + d >= 0 && page + d < pages) { step(page + d); return; }
     var i = chap + d; if (i < 0 || i >= meta.spine.length) return;
     show(i, d > 0 ? { offset: 0 } : { last: true });
   }
   function moved() { return W !== window.innerWidth || tallAt !== window.innerHeight; }
-  function reflow() { if (picking) endPick(); var at = spot(); measure(); fitImages(); count(); go(find(at)); }
+  function reflow() { if (picking) endPick(); var at = spot(); measure(); fitImages(); count(); go(find(at)); if (window.Shelf && Shelf.read.laid) Shelf.read.laid(); }
 
   // ---------------------------------------------------------------- marks on the text
   // Highlights are stored as character positions that ignore the hyphens we add.
@@ -791,14 +793,17 @@
 
   // What speak.js reads aloud with. Positions are character positions of the chapter text, the same as in places[].
   window.Shelf.read = {
-    now: function () { return book && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(meta.lang || '') ? meta.lang : '', text: plainText(), root: $('c'), bad: broken } : null; },
+    now: function () { var l = (meta && meta.lang || '').trim().replace(/_/g, '-'); return book && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l) ? l : '', root: $('c'), bad: broken } : null; },
     where: function () { return book && !busy && chap >= 0 ? { chap: chap, page: page } : null; },
-    pageOf: function (o) { return find({ offset: o }); },
+    pageOf: function (o) { return Math.max(0, Math.min(pages - 1, find({ offset: o }))); },
     turn: function (p) { if (p !== page) step(p); },
-    open: function (i) { return show(i, { offset: 0 }); },
+    peek: function (i) { return prepare(i).then(function (r) { if (Math.abs(i - chap) > 1) delete cache[i]; return { root: r.frag, bad: !!r.bad }; }); }, // A chapter without showing it.
+    open: function (i) { return show(i, { offset: 0 }, true); },
+    began: function () { if (unheard) { unheard = false; save(); } },
+    keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
-    moved: null // speak.js hears about every page turn and jump.
+    left: null, laid: null // speak.js hears when the person goes somewhere, and when the same text has a new layout.
   };
 
   // For tests.

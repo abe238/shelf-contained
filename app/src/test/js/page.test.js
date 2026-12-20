@@ -17,25 +17,27 @@ function standIn() {
     save() { localStorage.books = JSON.stringify(T.books); } };
   const N = { version: () => '1.0.0', storeAll: (p, f, s) => { if (T.full) return false; localStorage['s:places'] = p; localStorage['s:favs'] = f; localStorage['s:settings'] = s; return true; }, load: k => localStorage['s:' + k] || '', store: (k, v) => { localStorage['s:' + k] = v; }, room: () => -1,
     sources: () => JSON.stringify(T.servers), removeSource: i => { T.servers = T.servers.filter(x => x.id !== i); return true; },
-    addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => true, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
-    speakStart: l => { T.spoke = []; T.lang = l; return T.session = (T.session || 0) + 1; }, speakSay: (n, id, t) => { T.spoke.push({ n, id, t }); }, speakStop: () => { T.stopped = (T.stopped || 0) + 1; },
+    addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => !T.bare, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
+    speakStart: l => { T.spoke = []; T.lang = l; return T.session = (T.session || 0) + 1; }, speakSay: (n, id, t) => { T.spoke.push({ n, id, t }); }, speakStop: () => { T.stopped = (T.stopped || 0) + 1; }, voiceTip: () => !T.old, chooseVoice: () => !T.bare,
     library: () => JSON.stringify({ books: T.books, busy: !!T.busy }), offline: () => T.off, setOffline: on => { T.off = on; localStorage.off = on ? '1' : ''; if (window.onNet) onNet('', { state: 'offline', on }); },
     removeBook: id => { T.books = T.books.filter(b => b.id !== id); T.save(); return true; },
-    open: id => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
+    open: id => JSON.stringify({ spine: (T.parts || ['a', 'b']).map(p => ({ p: p + '.html', n: 5000 })), toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: T.tongue || 'en' }) };
   window.Native = new Proxy(N, { get: (t, k) => (...a) => { if (k !== 'load' && k !== 'store') T.calls.push([k, ...a]); return t[k] ? t[k](...a) : undefined; } });
 }
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'page-check-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--disable-gpu', '--mute-audio', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const quit = setTimeout(() => { console.error('FAIL took longer than 90 s'); chrome.kill(); process.exit(1); }, 90000);
+  const quit = setTimeout(() => { console.error('FAIL took longer than 150 s'); chrome.kill(); process.exit(1); }, 150000);
   try {
     const port = await new Promise((ok, no) => { let t = ''; chrome.stderr.on('data', d => { t += d; const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(t); if (m) ok(m[1]); }); chrome.on('exit', () => no(new Error('Chrome closed: ' + t))); });
     const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page');
     const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; });
     let n = 0, broken = false, pic = false, bare = false, wrapped = false, backup = { code: 404, body: '' }; const waiting = {}, errors = [];
     const cdp = (method, params = {}) => new Promise((ok, no) => { waiting[++n] = { ok, no }; ws.send(JSON.stringify({ id: n, method, params })); });
-    ws.onmessage = e => {
+    const nap = ms => new Promise(r => setTimeout(r, ms));
+    const parts = {}; // Chapters of a test's own, by file name.
+    ws.onmessage = async e => {
       const m = JSON.parse(e.data);
       if (m.id) { const w = waiting[m.id]; delete waiting[m.id]; return m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
@@ -48,11 +50,11 @@ function standIn() {
         else if (u.pathname.startsWith('/book/') && pic) { code = 200; const p = (i, n) => Array.from({ length: n }, (_, k) => `<p>Line ${i + k}. The tide came in slowly and the harbor lights answered one another across the water, and nobody on the quay spoke for a long while after that.</p>`).join(''); body = Buffer.from('<html><body>' + p(0, 12) + '<p><img src="pic.svg"/></p>' + p(100, 30) + '</body></html>'); }
         else if (u.pathname.startsWith('/book/') && wrapped) { code = 200; type = 'text/html'; body = Buffer.from('<html><body><p>' + Array.from({ length: 900 }, (_, i) => 'line ' + i + ' of one long paragraph' + (i % 3 ? '' : '\n' + ' '.repeat(60))).join(' ') + '</p><table>\n <tr>\n <td>one</td>\n <td>two</td>\n </tr>\n</table></body></html>'); }
         else if (u.pathname.startsWith('/book/') && !broken) { code = 200; body = Buffer.from('<html><body><h1>Part ' + u.pathname.slice(-6, -5) + '</h1>' + Array.from({ length: 40 }, (_, i) => `<p>Paragraph ${i}. The tide came in slowly and the harbor lights answered one another across long distances.</p>`).join('') + '</body></html>'); }
+        if (!broken && parts[u.pathname.slice(-6)]) { const x = parts[u.pathname.slice(-6)]; if (x.wait) await nap(x.wait); code = 200; type = 'text/html'; body = Buffer.from('<html><body>' + x.html + '</body></html>'); }
         cdp('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: code, responseHeaders: [{ name: 'Content-Type', value: type }], body: body.toString('base64') }).catch(() => {});
       }
     };
     const js = async s => { const r = await cdp('Runtime.evaluate', { expression: s, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(s + '\n' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
-    const nap = ms => new Promise(r => setTimeout(r, ms));
     const until = async (s, what) => { for (let i = 0; i < 100; i++) { if (await js(s)) return; await nap(30); } is(false, 'waited for ' + (what || s)); };
     // A real click at the middle of the element, so something covering it makes the check fail.
     const tap = async (s, button = 'left') => {
@@ -317,10 +319,12 @@ function standIn() {
     // ---- read aloud. A fake engine answers, so there is no sound, and the page does what a person would see.
     wrapped = false; await putPlace({}); await openA(); await at(240, 400);
     const listen = id('listen'), heardSay = ev => js(`onSpeech(Object.assign({ s: T.session }, ${JSON.stringify(ev)}))`), spoken = () => js('T.spoke.slice()');
+    same(await js(`[${id('voices')}.hidden, ${id('wait')}.hidden]`), [true, true], 'nothing about voices shows before Play');
     is(!(await js(`T.calls.some(c => /^speak/.test(c[0]))`)), 'the speech engine is not touched until Play'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'false', 'Play is not pressed');
-    await tap(listen); same(await js('[T.lang, T.calls.filter(c => c[0] === "speakStart").length, ' + id('top') + '.hidden]'), ['en', 1, true], 'Play starts the engine in the language of the book and hides the bars'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'true', 'Play is pressed');
+    await tap(listen); same(await js('[T.lang, T.calls.filter(c => c[0] === "speakStart").length, ' + id('top') + '.hidden]'), ['en', 1, true], 'Play starts the engine in the language of the book and hides the bars'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'true', 'Play is pressed'); same(await js(`[${id('wait')}.hidden, ${id('wait')}.textContent]`), [false, 'Getting the voice ready\u2026'], 'it says that it takes a while'); await shot('aloud-wait');
     await heardSay({ ready: true, max: 4000, voice: 'x' }); let sp = await spoken(); same(sp.length, 2, 'two pieces to start with'); is(/^Part /.test(sp[0].t) && /^Paragraph 0\./.test(sp[1].t), 'the heading is a piece of its own: ' + JSON.stringify(sp.map(x => x.t)));
     const run = async (limit) => { for (let i = 0; i < limit; i++) { let q = await spoken(); if (!q[i]) { await nap(200); q = await spoken(); } if (!q[i]) break; await heardSay({ start: q[i].id }); await heardSay({ done: q[i].id }); } };
+    same(await js(`${id('wait')}.hidden`), false, 'also when the engine is ready but silent'); await heardSay({ start: sp[0].id }); same(await js(`${id('wait')}.hidden`), true, 'until the first words');
     await run(40); const turned = await st(); is(turned.page > 0, 'the page turned along'); const sq = await spoken(), lastSaid = sq[Math.min(39, sq.length - 1)].t, para = /^Paragraph (\d+)\./.exec(lastSaid);
     await nap(500); is(!!para && await shows(+para[1]), 'the piece that is spoken is on the page: ' + lastSaid.slice(0, 20)); await nap(900); is((await mine()).o > 0, 'and the place is saved');
     await size(360, 640); await nap(400); same(await js(`${listen}.getAttribute('aria-pressed')`), 'true', 'a turned screen does not end the reading'); await size(480, 768); await nap(300);
@@ -328,7 +332,45 @@ function standIn() {
     await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); await heardSay({ start: (await spoken())[0].id }); same((await spoken()).length, 3, 'it goes on from the page that is shown'); await js(`${listen}.click()`); same(await js('T.stopped'), 2, 'Play again is Pause');
     await js(`${listen}.click()`); await heardSay({ fail: 'no_voice' }); is((await text('card')).includes('No voice for the language of this book (en)'), 'a missing voice is explained'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'false', 'and Play is back'); await js('back()');
     await js(`${listen}.click()`); await heardSay({ fail: 'network_only' }); is((await text('card')).includes('does not use one'), 'online voices are refused with a reason'); await js('back()');
-    await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); await js('window.idleMs = 300'); await run(400); const over = await st(); same(over.chap, 1, 'it goes on in the next chapter'); await nap(600); same(await stays(), false, 'the screen may sleep ten minutes after the last piece, not never'); await js('window.idleMs = 0'); await js(`${id('home')}.click()`); await js('while (back()); 1'); wrapped = true;
+    await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); await js('window.idleMs = 300'); await run(400); const over = await st(); same(over.chap, 1, 'it goes on in the next chapter'); await nap(600); same(await stays(), false, 'the screen may sleep ten minutes after the last piece, not never'); await js('window.idleMs = 0');
+    same([over.page, (await mine()).done, await js(`${listen}.getAttribute('aria-pressed')`)], [over.pages - 1, true, 'false'], 'a book that was read to the end is finished'); await js(`${id('home')}.click()`); await js('while (back()); 1');
+    {
+    const on2 = () => js(`${listen}.getAttribute('aria-pressed') === 'true'`), play = async () => { await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); }, go = async i => heardSay({ start: (await spoken())[i].id }), end = async i => heardSay({ done: (await spoken())[i].id }), reopen = async (place, book) => { await js('while (back()); 1'); await putPlace(place || {}); await load(); await js((book || '') + '; Shelf.openBook(T.books[0])'); await idle(); };
+    const visible = t => js(`(() => { const r = document.createRange(), w = document.createTreeWalker(${id('c')}, 4); let n; while ((n = w.nextNode())) { const i = n.data.replace(/\\u00ad/g, '').indexOf(${JSON.stringify(t)}); if (i >= 0) { r.setStart(n, 0); r.setEnd(n, 1); const b = r.getClientRects()[0]; return b.left >= 0 && b.right <= innerWidth; } } return null; })()`);
+
+    // The text is larger, smaller or in another typeface, and the piece that is spoken stays on the page. A turn by hand after it still ends the reading.
+    await reopen(); await play(); for (let i = 0; i < 14; i++) await go(i); const now14 = (await spoken())[13].t;
+    const block = /^Paragraph \d+\./.test(now14) ? now14 : (await spoken())[12].t; for (const b of ['larger', 'larger', 'larger', 'smaller']) { await js(`${id(b)}.onclick()`); await nap(60); is(await on2() && await visible(block.slice(0, 12)), 'reading goes on in ' + b + ' type'); }
+    await js(`document.querySelector('[data-f=vollkorn]').click()`); await go(14); await go(15); is(await on2(), 'a piece that starts while the typeface loads does not end it'); await until(`JSON.parse(state()).font === 'vollkorn'`); await nap(60); is(await on2(), 'nor the new typeface'); { const q = (await spoken()), k = /^Para/.test(q[15].t) ? 15 : 14; is(await visible(q[k].t.slice(0, 13)), 'and the page follows'); }
+    await size(360, 640); await js(`${id('next')}.click()`); same(await on2(), false, 'a turn by hand after a new layout ends it'); await size(480, 768); await js(`document.querySelector('[data-f=literata]').click()`); await nap(200);
+
+    // Where the person goes wins, from the first moment on.
+    parts['b.html'] = { html: '<p>Second part here. It has words.</p>', wait: 400 }; parts['a.html'] = { html: '<p>First part. Two sentences.</p>' };
+    await reopen(); await js('T.stopped = 0'); await play(); await go(0); await go(1); await js(`${id('contents')}.onclick()`); same(await on2(), true, 'a look at the contents does not end it'); await js(`[...document.querySelectorAll('#list button')].find(b => b.textContent === 'Two').click()`); same([await on2(), await js('T.stopped')], [false, 1], 'a jump ends it at once, while the chapter still loads'); await end(1); await idle(); same((await st()).chap, 1, 'and the jump arrives');
+    for (const [what, how] of [['a place on the bar', 'seek.value = 900; seek.onchange()'], ['a match of the search', `onFound(0, [{ s: 1, k: 0, g: 0, a: '', m: 'Second', z: '' }], 0); document.querySelector('#hits button').click()`], ['Back', `${id('home')}.click()`]]) { await reopen(); await play(); await go(0); await js(how); same(await on2(), false, what + ' ends it at once'); await nap(450); await js(`${id('hits')}.textContent = ''`); }
+    // The next chapter loads by itself, and a tap during that time ends the reading too. The place is kept when the first words are spoken.
+    await reopen(); await load(); await openA(); await play(); await go(0); await go(1); await end(1); await nap(50); await js('next.click()'); same(await on2(), false, 'a turn while the next chapter loads'); await nap(700);
+    await reopen(); await play(); await go(0); await go(1); await end(1); await until('JSON.parse(state()).chap === 1'); await idle(); await js('save()'); same([(await mine()).s, (await mine()).done], [0, false], 'a chapter that was only opened by the reading is not yet the place'); await until('T.spoke.length > 2'); await go(2); same([(await mine()).s, (await mine()).done], [1, true], 'it is from its first words on');
+
+    // What is said: words apart at line breaks, no small letters twice, whole words, a language with an underscore. The positions are the stored ones.
+    parts['a.html'] = { html: '<p>ice<br/>cream and \u00bd</p>tail<hr/>rule<p><ruby>\u6f22<rp>(</rp><rt>kan</rt><rp>)</rp></ruby>\u5b57 ends.</p><table><tr><td>\u00be</td><td>* * *</td><td>extraordinary</td></tr></table>' };
+    await reopen({}, `T.tongue = 'en_US'`); await play(); same(await js('T.lang'), 'en-US', 'an underscore in the language'); for (let i = 0; i < 5; i++) await go(i); same((await spoken()).map(x => x.t), ['ice cream and \u00bd', 'tail', 'rule', '\u6f22\u5b57 ends.', '\u00be', 'extraordinary'], 'what is said');
+    is(await js(`(() => { const r = Speak.read(${id('c')}), t = ${id('c')}.textContent.replace(/\\u00ad/g, ''); return r.text.length === t.length && [...r.text].every((x, i) => x === '\\u00ad' || x === t[i]); })()`), 'the positions are those of the stored places');
+
+    // Parts without words are not opened, and a book without any says so and stays where it is.
+    parts['p.html'] = { html: '<p><img src="p.svg"/></p>' }; parts['a.html'] = { html: '<p>Only this.</p>' };
+    await reopen({}, `T.parts = ['a', 'p', 'p', 'b']`); await play(); await go(0); await end(0); await until('T.spoke.length > 1'); same([(await st()).chap, (await spoken())[1].t], [3, 'Second part here.'], 'past two parts with only pictures');
+    await reopen({ s: 1 }, `T.parts = ['p', 'p', 'p']`); await play(); await until(`!${id('card')}.hidden`); is((await text('card')).startsWith('Nothing to read aloud here.'), 'a book of pictures says so'); same([(await st()).chap, (await mine()).s, (await mine()).done, await on2()], [1, 1, false, false], 'and stays where it was, unfinished');
+
+    // The Voices card.
+    const TIP = 'Robot voice? Get a better one, free and offline: 1. Install SherpaTTS from F-Droid. 2. Open it once so it can grab a voice. 3. Tap Choose voice below, then pick SherpaTTS.', labels = () => js(`[...document.querySelectorAll('#card button')].map(b => b.textContent)`);
+    parts['a.html'] = undefined; await reopen(); await js(`${listen}.click()`); await at(240, 400); await tap(id('voices')); same(await js(`${id('card')}.firstChild.textContent`), 'Voices\nGetting the voice ready\u2026\n\n' + TIP, 'the state and the tip'); same(await labels(), ['Choose voice', 'F-Droid', 'Close'], 'its buttons'); await shot('voices');
+    await heardSay({ ready: true, max: 4000 }); await go(0); is((await text('card')).includes('Reading aloud.'), 'the card hears that it reads'); await tap(button('Choose voice')); is(await js(`T.calls.some(c => c[0] === 'chooseVoice') && ${id('card')}.hidden`), 'Choose voice');
+    await tap(id('voices')); await tap(button('F-Droid')); same(await js(`T.calls.filter(c => c[0] === 'link').pop()`), ['link', 'sherpa'], 'F-Droid'); await js('T.bare = true'); await tap(id('voices')); await tap(button('Choose voice')); is((await text('card')).includes('no settings for voices'), 'a device without them'); await js('back()'); await tap(id('voices')); await tap(button('F-Droid')); is((await text('card')).includes('no browser'), 'or without a browser'); await js('back()'); await js('T.bare = false');
+    await js('T.old = true'); await tap(id('voices')); same(await labels(), ['Choose voice', 'Close'], 'no tip where that voice does not run'); is(!(await text('card')).includes('Sherpa'), 'nor its name'); await js('back()'); await js('T.old = false'); same(await on2(), true, 'a look at the card does not end the reading');
+    for (const [w, h] of [[320, 568], [640, 360]]) { await size(w, h); is(await js(`[...document.querySelectorAll('#top button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || r.left >= 0 && r.right <= innerWidth; })`), 'the bar holds Voices at ' + w); await shot('aloud-bar-' + w); await tap(id('voices')); is(await js(`(r => r.top >= 0 && r.bottom <= innerHeight && ${id('card')}.scrollWidth <= ${id('card')}.clientWidth)(${id('card')}.getBoundingClientRect())`), 'the card fits at ' + w); await shot('voices-' + w); await js('back()'); } await size(480, 768);
+    delete parts['b.html']; delete parts['p.html']; await js('while (back()); 1'); wrapped = true;
+    }
 
     // ---- keys
     const press2 = async (key, code, shift) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers: shift ? 8 : 0, text: type === 'keyDown' && code === 13 ? '\r' : undefined }); await nap(120); };

@@ -3,7 +3,9 @@
 // nothing can make a sound by accident. Uses invented text. Makes no sound, writes no file and needs no device.
 const assert = require('assert'), fs = require('fs'), path = require('path'), Speak = require('../../main/assets/speak.js'), eq = assert.deepStrictEqual;
 const main = path.join(__dirname, '../../main');
-const cut = (text, max = 400, breaks = [], from = 0) => Speak.chunks(text, breaks, from, max).map(p => text.slice(p.a, p.b));
+const of = (text, breaks = [], gaps = []) => ({ text, breaks, gaps: Object.assign(Object.create(null), ...gaps.map(g => ({ [g]: true }))) });
+const chunks = (r, from = 0, max = 400) => { const next = Speak.cursor(r, from, max), out = []; for (let p; (p = next());) out.push(p); return out; };
+const cut = (text, max = 400, breaks = [], from = 0) => chunks(of(text, breaks), from, max).map(p => text.slice(p.a, p.b));
 
 // ---- sentences
 eq(cut('It was late. The harbor was quiet! Was anyone there? Nobody.'), ['It was late.', 'The harbor was quiet!', 'Was anyone there?', 'Nobody.']);
@@ -12,20 +14,31 @@ eq(cut('He said, \u201cGo home.\u201d She said \u201cNo!\u201d (Maybe.) Fine\u20
 eq(cut('\u3053\u3093\u306b\u3061\u306f\u3002\u3055\u3088\u3046\u306a\u3089\uff01'), ['\u3053\u3093\u306b\u3061\u306f\u3002', '\u3055\u3088\u3046\u306a\u3089\uff01'], 'a sentence of Japanese needs no space after it');
 eq(cut('  \n  Spaces\n\n  between \t words.   And more.  \n'), ['Spaces\n\n  between \t words.', 'And more.']);
 eq(cut(''), []); eq(cut('   '), []); eq(cut('* * *   . . .  \u2014'), [], 'nothing to say');
-eq(Speak.say('a  b\n c', { a: 0, b: 7 }), 'a b c', 'the text for the engine has plain spaces');
+eq(Speak.say(of('a  b\n c'), { a: 0, b: 7 }), 'a b c', 'the text for the engine has plain spaces');
 
 // ---- positions: every piece is a range of the text, in order, and says what is there
 const book = ('The tide came in slowly and the lights answered one another across the water, and nobody on the quay spoke. '.repeat(30)) + 'Last one here.';
 for (const max of [20, 50, 400, 4000]) {
-  const ps = Speak.chunks(book, [], 0, max); let at = 0;
+  const ps = chunks(of(book), 0, max); let at = 0;
   ps.forEach(p => { assert(p.a >= at && p.b > p.a && p.b - p.a <= Math.max(20, max), 'piece ' + p.a + '-' + p.b + ' at max ' + max); assert(!/^\s|\s$/.test(book.slice(p.a, p.b))); at = p.b; });
   eq(ps.map(p => book.slice(p.a, p.b)).join('').replace(/\s/g, ''), book.replace(/\s/g, ''), 'nothing is lost at max ' + max);
 }
-{ const from = 2400, ps = Speak.chunks(book, [], from, 400); assert(ps[0].a >= from && ps[0].a - from < 5); }
-{ const t = 'x'.repeat(5000); const ps = Speak.chunks(t, [], 0, 400); assert(ps.every(p => p.b - p.a <= 400) && ps.map(p => p.b - p.a).reduce((a, b) => a + b) === 5000, 'a long run without a space is cut at the limit'); }
-{ const t = 'ab \ud83d\ude00'.repeat(300), ps = Speak.chunks(t, [], 0, 21); assert(ps.every(p => !/[\ud800-\udbff]$/.test(t.slice(p.a, p.b)) && !/^[\udc00-\udfff]/.test(t.slice(p.a, p.b))), 'no emoji is cut in two'); }
+{ const from = 2400, ps = chunks(of(book), from, 400); assert(ps[0].a >= from && ps[0].a - from < 5); }
+{ const t = 'x'.repeat(5000); const ps = chunks(of(t), 0, 400); assert(ps.every(p => p.b - p.a <= 400) && ps.map(p => p.b - p.a).reduce((a, b) => a + b) === 5000, 'a long run without a space is cut at the limit'); }
+{ const t = 'ab \ud83d\ude00'.repeat(300), ps = chunks(of(t), 0, 21); assert(ps.every(p => !/[\ud800-\udbff]$/.test(t.slice(p.a, p.b)) && !/^[\udc00-\udfff]/.test(t.slice(p.a, p.b))), 'no emoji is cut in two'); }
 eq(cut('word '.repeat(30).trim(), 40).every(s => s.length <= 40 && !/^\s|\s$/.test(s)), true, 'cut at spaces');
-for (const bad of ['.', '....', 'Mr.', 'a'.repeat(1e6), '. '.repeat(1e5), 'Dr. '.repeat(1e5), '\u201c.\u201d '.repeat(1e5)]) { const t0 = Date.now(); Speak.chunks(bad, [], 0, 400); assert(Date.now() - t0 < 3000, 'too slow for ' + bad.slice(0, 8)); }
+for (const bad of ['.', '....', 'Mr.', 'a'.repeat(1e6), '. '.repeat(1e5), 'Dr. '.repeat(1e5), '\u201c.\u201d '.repeat(1e5)]) { const t0 = Date.now(); chunks(of(bad), 0, 400); assert(Date.now() - t0 < 3000, 'too slow for ' + bad.slice(0, 8)); }
+
+// ---- what has a name is said, what is only an ornament is not
+for (const t of ['\u00bd', '\u00be', '\u3007', '\u2460', '5', '\u20ac', '\u0416', '\u6f22']) eq(cut(t), [t], t + ' is said');
+for (const t of ['* * *', '\u2042', '\u2022', '\u2014', '###', '\u2766', '\u25c6 \u25c6', '\u3002', '\u201c\u201d', '\u00ad\u00ad']) eq(cut(t), [], t + ' is not');
+// Words that stand apart with no space between them, and small letters that read() covered.
+eq(Speak.say(of('icecream', [], [3]), { a: 0, b: 8 }), 'ice cream'); eq(cut('a', 400), ['a']);
+{ const r = of('One line.Another line', [], [9]); eq(chunks(r).map(p => Speak.say(r, p)), ['One line.', 'Another line'], 'a sentence can end at a line break'); }
+{ const r = of('\u6f22\u00ad\u00ad\u00ad\u5b57 ends.\u00ad\u00ad'); eq(chunks(r).map(p => Speak.say(r, p)), ['\u6f22\u5b57 ends.'], 'covered letters are not said'); eq(chunks(r)[0], { a: 0, b: 11 }, 'and the positions stay'); }
+// The start of the word.
+{ const ws = (t, from, breaks, gaps) => Speak.wordStart(of(t, breaks, gaps), from); eq([ws('An extraordinary', 8), ws('An extraordinary', 3), ws('An extraordinary', 2), ws('An', 0)], [3, 3, 2, 0]);
+  eq(ws('Part OneThen', 10, [8]), 8, 'never over a block'); eq(ws('icecream', 5, [], [3]), 3, 'nor over a line break'); eq(ws('\u3053\u3093\u306b\u3061\u306f', 3), 3, 'a script without spaces stays'); eq(ws('x'.repeat(500), 300), 300, 'nor far'); eq(ws('end\u2014start', 6), 4, 'a dash is an end'); }
 
 // ---- places where a block starts
 { const t = 'Part 1Paragraph 0. It goes on.Second one'; eq(cut(t, 400, [6, 30]), ['Part 1', 'Paragraph 0.', 'It goes on.', 'Second one'].map(x => x), 'a heading without a stop is one piece');
@@ -37,23 +50,25 @@ const PAGE = 40, CHAPTERS = [
   '   ',
   'Third chapter, reached after a part with no words. It also has two sentences. And a third one follows, to be sure that it is long enough for a second page.'];
 function world(opts = {}) {
-  const w = { chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, pending: [] };
-  const pageOf = o => Math.floor(o / PAGE), at = () => w.pending.splice(0);
+  const w = { chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false };
+  const pageOf = o => Math.floor(o / PAGE);
   w.env = {
     native: { start: l => { w.starts.push(l); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
     page: {
-      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: w.page * PAGE, lang: w.lang, text: w.texts[w.chap], root: null, bad: !!w.bad[w.chap] },
-      where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf,
-      turn: p => { w.turned.push(p); w.page = p; w.c.moved(); },
-      open: i => Promise.resolve().then(() => { w.chap = i; w.page = 0; w.c.moved(); }),
+      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
+      where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o),
+      turn: p => { w.turned.push(p); w.page = Math.min(opts.most || 99, p); },
+      peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
+      open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
+      began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
       hide: () => { w.hid++; }
     },
-    breaks: () => [], lang: () => w.lang,
-    ui: { playing: on => { w.playing = on; }, say: t => w.messages.push(t), awake: () => { w.awake++; } }
+    read: x => of(x.root), lang: () => w.lang,
+    ui: { playing: (on, waiting) => { w.playing = on; w.waiting = !!waiting; }, say: t => w.messages.push(t), awake: () => { w.awake++; } }
   };
   w.c = Speak.controller(w.env);
   w.ev = o => w.c.event(Object.assign({ s: w.session }, o));
-  w.tick = () => new Promise(r => setTimeout(r, 5));
+  w.tick = () => new Promise(r => setTimeout(r, 20));
   w.ready = () => { w.c.toggle(); w.ev({ ready: true, max: 4000, voice: 'x' }); };
   return w;
 }
@@ -66,7 +81,7 @@ const ids = w => w.said.map(x => x.id);
   w.ev({ start: '1:0' }); eq(ids(w), ['1:0', '1:1', '1:2'], 'one more when one starts'); assert(w.awake === 1);
   w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); eq(ids(w).length, 4);
   // The page turns along, by position.
-  const pieces = Speak.chunks(CHAPTERS[0], [], 0, 400); assert(pieces.some(p => Math.floor(p.a / PAGE) > 0), 'the test chapter is longer than a page');
+  const pieces = chunks(of(CHAPTERS[0]), 0, 400); assert(pieces.some(p => Math.floor(p.a / PAGE) > 0), 'the test chapter is longer than a page');
   const last = pieces.length - 1; for (let k = 2; k <= last; k++) { w.ev({ done: '1:' + (k - 1) }); w.ev({ start: '1:' + k }); }
   eq(w.page, Math.floor(pieces[last].a / PAGE), 'the page of the piece that is spoken'); assert(w.turned.length >= 1 && w.playing, 'turning along does not end the reading');
   // The chapter ends: the empty one is skipped, the third opens, and a new run of pieces starts.
@@ -76,8 +91,9 @@ const ids = w => w.said.map(x => x.id);
   // A late piece of the old chapter is ignored.
   const n = w.said.length; w.ev({ start: '1:0' }); w.ev({ done: '1:2' }); eq(w.said.length, n, 'late answers of an earlier chapter');
   // The end of the book.
-  const p2 = Speak.chunks(CHAPTERS[2], [], 0, 400); for (let k = 0; k < p2.length; k++) { w.ev({ start: '3:' + k }); w.ev({ done: '3:' + k }); } await w.tick();
-  eq([w.playing, w.stops], [false, 1], 'the end of the book stops the engine and the button'); eq(w.page, Math.floor(p2[p2.length - 1].a / PAGE));
+  const p2 = chunks(of(CHAPTERS[2]), 0, 400); for (let k = 0; k < p2.length; k++) { w.ev({ start: '3:' + k }); w.ev({ done: '3:' + k }); } await w.tick();
+  eq([w.playing, w.stops, w.messages], [false, 1, []], 'the end of the book stops the engine and the button'); eq(w.page, Math.floor((p2[p2.length - 1].b - 1) / PAGE), 'the page of the last letter'); eq(w.saved.pop(), [2, w.page], 'which is saved');
+  eq(w.opens, [2], 'the chapter with no words was never opened');
 
   // Stops: a tap on the button, and what the app reports.
   w = world(); w.ready(); w.c.toggle(); eq([w.playing, w.stops], [false, 1], 'tap again');
@@ -99,23 +115,51 @@ const ids = w => w.said.map(x => x.id);
   w = world({ lang: '' }); w.c.toggle(); w.ev({ fail: 'network_only' }); assert(/online voices/.test(w.messages[0]) && /does not use one/.test(w.messages[0]) && !/\(\)/.test(w.messages[0]), 'the message says why, and has no empty brackets');
   assert(new Set(['no_engine', 'no_voice', 'network_only', 'engine'].map(c => { const v = world(); v.c.toggle(); v.ev({ fail: c }); return v.messages[0]; })).size === 4, 'four different messages');
 
-  // The person moves the page, or goes to another place: the reading ends, and is not pulled back.
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.page = 1; w.c.moved(); eq([w.playing, w.stops], [false, 1], 'a turn of the page'); w.page = 0; w.c.moved();
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.chap = 2; w.c.moved(); eq(w.playing, false, 'a jump to another chapter');
-  w = world(); w.c.toggle(); w.page = 1; w.c.moved(); eq([w.playing, w.stops], [false, 1], 'a turn while the engine starts');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.env.page.where = () => ({ chap: 0, page: Math.floor(pieces[0].a / PAGE) }); w.c.moved(); assert(w.playing, 'a new layout that keeps the text where it was does not stop it');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.busy = true; w.c.moved(); eq(w.playing, false, 'a chapter that is loading');
+  // The person goes to another place: the reading ends at once, and is not pulled back. The page says so, and the pages are never compared.
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.c.left(); eq([w.playing, w.stops], [false, 1], 'a turn of the page'); w.c.left(); eq(w.stops, 1, 'once');
+  w = world(); w.c.toggle(); w.c.left(); eq([w.playing, w.stops], [false, 1], 'a turn while the engine starts');
+  w = world({ most: 3 }); w.pageOf = () => 7; w.ready(); w.ev({ start: '1:0' }); eq([w.playing, w.said.length], [true, 3], 'a place past the last page does not end it');
+  // A jump that loads while the chapter ends wins over the next chapter.
+  w = world({ texts: ['One.', 'Two.', 'Three.'] }); w.ready(); w.ev({ start: '1:0' }); w.c.left(); w.busy = true; w.ev({ done: '1:0' }); await w.tick(); eq([w.opens, w.peeks, w.playing], [[], [], false], 'the jump of the person stands');
+  w = world({ texts: ['One.', 'Two.', 'Three.'], slow: 10 }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); eq([w.opens, w.busy], [[1], true], 'the next chapter loads'); w.c.left(); await w.tick(); eq([w.playing, w.said.length, w.saved], [false, 1, [[0, 0]]], 'a turn while the next chapter loads ends it too');
+
+  // A new layout: the page goes to the piece that is spoken, also when that piece began while there was no page.
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.pageOf = o => Math.floor(o / 5); w.c.laid(); eq([w.playing, w.page], [true, Math.floor(pieces[1].a / 5)], 'larger letters');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.busy = true; w.ev({ start: '1:1' }); w.ev({ start: '1:2' }); w.ev({ start: '1:3' }); eq([w.playing, w.page], [true, 0], 'another typeface loads'); w.busy = false; w.c.laid(); eq(w.page, Math.floor(pieces[3].a / PAGE), 'and then the page follows');
+  w = world({ texts: ['One.', 'Two.'] }); w.ready(); w.ev({ start: '1:0' }); w.busy = true; w.ev({ done: '1:0' }); await w.tick(); eq(w.opens, [], 'the chapter ends while the typeface loads'); w.busy = false; w.c.laid(); await w.tick(); eq([w.opens, w.said[1].t], [[1], 'Two.'], 'and goes on after it');
+  w = world(); w.c.toggle(); w.busy = true; w.ev({ ready: true, max: 400 }); eq(w.playing, true); w.busy = false; w.c.laid(); eq(w.said.length, 2, 'the engine is ready while the typeface loads');
+  w = world(); w.c.toggle(); w.busy = true; w.ev({ ready: true, max: 400 }); w.c.left(); w.busy = false; w.c.laid(); eq([w.said.length, w.playing], [0, false], 'nothing is left over after a stop');
+
+  // The last piece is longer than a page: the page ends at its last letter, so the book counts as read.
+  w = world({ texts: ['word '.repeat(70).trim() + '.'] }); w.ready(); w.ev({ start: '1:0' }); eq(w.page, 0); w.ev({ done: '1:0' }); eq([w.page, w.saved], [8, [[0, 8]]], 'the last letter'); await w.tick(); eq([w.playing, w.messages], [false, []]);
+
+  // An engine that says done without start goes on, and says the last one twice without harm.
+  w = world(); w.ready(); for (let k = 0; k < pieces.length; k++) w.ev({ done: '1:' + k }); w.ev({ done: '1:' + (pieces.length - 1) }); await w.tick(); eq([w.opens, w.chap, w.playing], [[2], 2, true], 'done without start');
+
+  // Waiting, until the first words.
+  w = world(); w.c.toggle(); eq([w.playing, w.waiting], [true, true]); w.ev({ ready: true, max: 400 }); eq(w.waiting, true, 'ready is not yet speaking'); w.ev({ start: '1:0' }); eq([w.playing, w.waiting], [true, false]); w.c.toggle(); w.c.toggle(); w.c.toggle(); eq([w.playing, w.waiting], [false, false]);
+
+  // The page begins inside a word: the word is said whole, and the page does not turn back to it.
+  w = world({ texts: ['An extraordinary thing. Then more.'], from: 8 }); w.page = 1; w.pageOf = o => o < 8 ? 0 : 1; w.ready(); eq(w.said[0].t, 'extraordinary thing.'); w.ev({ start: '1:0' }); eq([w.page, w.turned], [1, []], 'no turn back');
+
+  // Pieces are made when they are needed.
+  { const r = of('A short one. '.repeat(1e6)); let seen = 0; const text = r.text; r.text = { length: text.length, charAt: i => { seen = Math.max(seen, i); return text.charAt(i); }, slice: (a, b) => text.slice(a, b) }; const next = Speak.cursor(r, 0, 400); next(); next(); assert(seen < 1000, 'two pieces look at ' + seen + ' letters'); }
 
   // Where it goes on: from the page, or from where it was stopped when the page is the same.
-  w = world(); w.page = 1; w.ready(); eq(w.said[0].t, Speak.say(CHAPTERS[0], Speak.chunks(CHAPTERS[0], [], PAGE, 400)[0]), 'from the first letter of the page');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, Speak.say(CHAPTERS[0], pieces[1]), 'from the piece that was spoken, when the page is the same');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.env.page.now = () => ({ id: 'other', chap: 0, n: 3, page: 0, from: 0, lang: 'en', text: CHAPTERS[0], root: null }); w.ready(); eq(w.said[0].t, 'First chapter.', 'another book starts at its page');
+  w = world(); w.page = 1; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), chunks(of(CHAPTERS[0]), PAGE, 400)[0]), 'from the first letter of the page');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'from the piece that was spoken, when the page is the same');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.env.page.now = () => ({ id: 'other', chap: 0, n: 3, page: 0, from: 0, lang: 'en', root: CHAPTERS[0] }); w.ready(); eq(w.said[0].t, 'First chapter.', 'another book starts at its page');
 
   // A chapter that could not be read is skipped, not read out.
   w = world({ bad: { 0: true } }); w.ready(); await w.tick(); eq([w.chap, w.said[0].id], [2, '3:0'], 'skipped, and the empty one after it too');
 
-  // A book that has nothing to read stops by itself, without messages.
-  w = world({ texts: ['...', ' '] }); w.ready(); await w.tick(); eq([w.playing, w.stops, w.said.length], [false, 1, 0], 'nothing to say');
+  // Nothing to read: it says so, and neither the page nor the place has moved.
+  const NOTHING = 'Nothing to read aloud here.';
+  w = world({ texts: ['...', ' '] }); w.ready(); await w.tick(); eq([w.playing, w.stops, w.said.length, w.messages, w.opens, w.saved], [false, 1, 0, [NOTHING], [], []], 'a book of pictures');
+  w = world({ texts: Array(300).fill('* * *') }); w.ready(); await w.tick(); eq([w.peeks.length, w.messages, w.chap, w.saved], [11, [NOTHING], 0, []], 'ten are skipped, and the search ends at the next');
+  w = world({ texts: [...Array(11).fill(''), 'Words.'] }); w.ready(); await w.tick(); eq([w.chap, w.saved], [11, []], 'words after ten that are skipped, and no place until they are spoken'); w.ev({ start: '3:0' }); eq(w.saved, [[11, 0]], 'then it is kept');
+  w = world({ texts: ['Hi.', ...Array(300).fill('')] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await w.tick(); eq([w.peeks.length, w.messages, w.chap, w.playing], [11, [NOTHING], 0, false], 'also after words');
+  w = world({ texts: ['Hi.', '', ''] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await w.tick(); eq([w.messages, w.chap, w.playing], [[], 0, false], 'empty parts at the end of a book are no complaint');
 
   // ---- nothing can make a sound by accident. The debug app has no code that plays, and that is a matter of folders, so the folders are read.
   const code = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''), walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).reduce((a, f) => a.concat(f.isDirectory() ? walk(path.join(d, f.name)) : /\.(java|kt)$/.test(f.name) ? [path.join(d, f.name)] : []), []);
