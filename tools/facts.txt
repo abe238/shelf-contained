@@ -1,0 +1,13 @@
+# What the README, the website and the guides have to say, release by release. tools/fresh.py reads this.
+# Each line: version | what it is | a pattern that the README and the website must both hold (any case).
+# A new release needs at least one line of its own, so nobody can publish one and forget to tell.
+1.0.0 | EPUB | \bEPUB\b
+1.0.0 | Project Gutenberg | Project Gutenberg
+1.0.0 | book servers | OPDS
+1.0.0 | Android 6 | Android 6
+1.1.0 | Kindle-type books | \bMOBI\b
+1.1.0 | AZW3 | \bAZW3\b
+1.2.0 | read aloud | read(s)? (it )?(aloud|to (you|me))
+1.2.0 | a better free voice | SherpaTTS
+1.2.0 | Google Cloud voice, and what it costs | Google Cloud voice(.|\n)*?Google charges you
+1.2.0 | keep the screen on | keeps? the screen on

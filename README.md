@@ -49,7 +49,7 @@ Literacy matters. Go build one.
 | <img src="docs/screenshots/34-free-books-icons.png" alt="Free books" width="240"> | **Free books, built in.** Search 75,000+ Project Gutenberg classics inside the app. Links to Standard Ebooks, Internet Archive, ManyBooks and Libby. |
 | <img src="docs/screenshots/23-books-on-a-server.png" alt="A home book server" width="240"> | **Your own book server.** Connect Calibre-Web or any OPDS catalog on your NAS at home, or on the web over https. Tap the arrow on a cover to download. |
 | <img src="docs/screenshots/09-reading.png" alt="Reading" width="240"> | **A page that feels like a page.** Typefaces, sizes, highlights, bookmarks and in-book search. |
-| <img src="docs/screenshots/12-reader-settings-night.png" alt="Night reading" width="240"> | **Night and warmth.** Dim the page and warm the colors to read late without waking the room. |
+| <img src="docs/screenshots/12-reader-settings-night.png" alt="Night reading" width="240"> | **Night and warmth.** Dim the page and warm the colors to read late without waking the room. One switch keeps the screen on for as long as the book is open. |
 | <img src="docs/screenshots/27-offline-on.png" alt="Offline" width="240"> | **One switch for offline.** The Offline button stops every connection. |
 
 Every screen is in [docs/screenshots](docs/screenshots).
@@ -130,7 +130,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.1.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet.
+Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet.
 
 ## Build
 
@@ -153,6 +153,8 @@ tools/check.sh
 It needs Node 22, Python 3 and Google Chrome, which opens the page without a window. Set `CHROME` if yours is in an unusual place.
 
 A release build needs a signing key that is not in this repository. Set `SHELF_KEYSTORE`, `SHELF_KEYSTORE_PASSWORD`, `SHELF_KEY_ALIAS` and `SHELF_KEY_PASSWORD` in `~/.gradle/gradle.properties` or the environment. Without them, `assembleRelease` fails on purpose.
+
+`tools/release.sh` makes the files of a release. It stops when this page, the guides or the website do not mention the new version and what it can do. `tools/fresh.py` has that check, and `tools/facts.txt` has the list.
 
 Generated files and how to rebuild them:
 

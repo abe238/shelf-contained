@@ -136,7 +136,10 @@ group_scripts() {
 }
 group_sample() {
   need_python || return 1
-  python3 -I app/src/test/sample/check_sample.py
+  local rc=0
+  python3 -I app/src/test/sample/check_sample.py || rc=1
+  python3 -I app/src/test/sample/check_fresh.py || rc=1
+  return $rc
 }
 group_licenses() {
   tools/licenses.sh --check
