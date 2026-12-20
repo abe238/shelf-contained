@@ -325,7 +325,7 @@
     places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
-  function closeBook() { save(); leave(); unheard = unread = false; closeCard(); token++; book = null; busy = false; cache = {}; blocks = []; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { save(); leave(); unheard = unread = false; closeCard(); token++; book = null; busy = false; cache = {}; blocks = []; lit = []; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -437,23 +437,32 @@
     s.webkitColumnWidth = s.columnWidth = colW + 'px'; s.webkitColumnGap = s.columnGap = W - colW + 'px';
     s.font = set.size + 'px/' + lh + 'px ' + set.font + ', serif';
   }
-  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); regather(); }
+  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); allShown = !!Native.exploring(); }
   // Only the pages near this one are painted. Chrome sorts all that is painted again at every change, and in a chapter of 190 pages that took an old tablet two seconds for each turn or tap.
   // What is hidden keeps its place, so no text moves and every position can still be asked for. A chapter that is one single block is painted whole, as before.
+  // The chapter is hidden in one go (#view.dim), and only the blocks near the page get a class. One class for each far block made a long chapter open 60 ms later on an old tablet.
   // A screen reader can go through the whole chapter in one go, so nothing is hidden while one is on.
-  var NEAR = 2, allShown = false, blocks = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
-  function regather() { blocks = []; allShown = !!Native.exploring(); gather($('c')); }
-  function leaves(box, f) { [].forEach.call(box.children, function (e) { if (HOLDS.test(e.localName) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) leaves(e, f); else f(e); }); } // The blocks that hold no other block.
-  // A new chapter starts with all of them hidden, before its first layout, and go() shows the few that are near. The other way round costs an old tablet 44 ms more.
-  // Not with pictures: while those load there is no page yet, and the person would look at nothing.
-  function dim(box) { if (!Native.exploring() && !box.querySelector('img,svg')) leaves(box, function (e) { e.classList.add('far'); }); return box; }
-  function gather(box) { // With the first and the last page of each.
-    var from = $('c').getBoundingClientRect().left;
-    leaves(box, function (e) {
-      var r = e.getBoundingClientRect(); blocks.push({ e: e, a: Math.floor((r.left - from + 1) / W), b: Math.floor((r.right - from - 1) / W), far: e.classList.contains('far') });
-    });
+  var NEAR = 2, SPARE = 8, allShown = false, blocks = [], lit = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
+  function loose(box) { return [].some.call(box.childNodes, function (n) { return n.nodeType === 3 && /\S/.test(n.data); }); } // Text of its own, next to the blocks. It shows and hides with the whole box.
+  function gather(box) { // The blocks that hold no other block, in the order of the text.
+    [].forEach.call(box.children, function (e) { if (HOLDS.test(e.localName) && !loose(e) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) gather(e); else blocks.push(e); });
   }
-  function near() { blocks.forEach(function (x) { var far = !allShown && (x.b < page - NEAR || x.a > page + NEAR); if (far !== x.far) x.e.classList.toggle('far', x.far = far); }); }
+  function dim(on) { $('view').classList[on ? 'add' : 'remove']('dim'); }
+  // Before the first layout of a new chapter. With pictures it is hidden later, by near(): while those load there is no page yet, and the person would look at nothing.
+  function chapterIn() { blocks = []; lit = []; if (!loose($('c'))) gather($('c')); dim(blocks.length && !Native.exploring() && !$('c').querySelector('img,svg')); }
+  // The blocks follow each other through the pages, so the first one is found by halves, and the few after it one by one. SPARE more on both sides are looked at, for a float that stands a little out of line.
+  function near() {
+    if (allShown || !blocks.length) return dim(false);
+    var from = $('c').getBoundingClientRect().left, lo = 0, hi = blocks.length, now = [], m, k, r, past = 0;
+    function box(i) { var b = blocks[i]; return b.getClientRects().length ? b.getBoundingClientRect() : null; } // Null for one without a place, like a hidden one.
+    while (lo < hi) { m = (lo + hi) >> 1; for (k = m, r = null; k < hi && !(r = box(k)); k++); if (!r) hi = m; else if (Math.floor((r.right - from - 1) / W) < page - NEAR) lo = k + 1; else hi = m; }
+    for (k = Math.max(0, lo - SPARE); k < blocks.length && past < SPARE; k++) {
+      r = box(k); if (!r) { now.push(blocks[k]); continue; }
+      if (Math.floor((r.left - from + 1) / W) > page + NEAR) past++; else if (Math.floor((r.right - from - 1) / W) >= page - NEAR) now.push(blocks[k]);
+    }
+    lit.forEach(function (e) { if (now.indexOf(e) < 0) e.classList.remove('near'); }); now.forEach(function (e) { if (lit.indexOf(e) < 0) e.classList.add('near'); });
+    lit = now; dim(true);
+  }
   function go(p, animate) {
     page = Math.max(0, Math.min(pages - 1, p)); near();
     $('c').className = animate ? 'turn' : '';
@@ -470,7 +479,7 @@
     });
   }
   // A picture that comes late moves the blocks after it, whoever waits for it. Without this, text that moved to this page could stay hidden.
-  ['load', 'error'].forEach(function (n) { $('c').addEventListener(n, function () { if (book && !busy) { regather(); near(); } }, true); });
+  ['load', 'error'].forEach(function (n) { $('c').addEventListener(n, function () { if (book && !busy) near(); }, true); });
   function fitImages() {
     [].forEach.call($('c').querySelectorAll('img,svg'), function (i) {
       i.style.maxHeight = H - 4 + 'px';
@@ -489,7 +498,7 @@
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
       sheet.textContent = r[0].css; measure();
-      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(dim(r[0].frag.cloneNode(true)));
+      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(r[0].frag.cloneNode(true)); chapterIn();
       chap = i; broken = !!r[0].bad; chars = c.textContent.length; paintHighlights(); if (at.hit) paintHit(at.hit);
       return imagesReady(my).then(function () {
         if (my !== token) return;
