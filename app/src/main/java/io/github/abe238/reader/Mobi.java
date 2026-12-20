@@ -596,7 +596,7 @@ final class Mobi implements Closeable {
         final TreeSet<Integer> all = new TreeSet<>();
         final Matcher m = link("");
         for (int[] p : parts) tags(bytes(p), t -> {
-            if (t.indexOf('=') > 0 && all.size() < MAX_TARGETS) for (m.reset(t); m.find(); ) all.add(target(m));
+            if ((kf8 ? t.contains("kindle:pos:") : t.indexOf('=') > 0) && all.size() < MAX_TARGETS) for (m.reset(t); m.find(); ) all.add(target(m));
             return "";
         });
         try { contents(); } catch (IOException | RuntimeException x) { toc.clear(); names.clear(); }  // Damaged, or not there.
@@ -788,6 +788,7 @@ final class Mobi implements Closeable {
             done = p;
         }
         s = tags(b.append(s, done, s.length()).toString(), this::tag);
+        aid.reset(""); outer.reset("");  // They would hold on to the last tag, and in a damaged book that can be megabytes.
         s = letters(new String(s.getBytes(StandardCharsets.ISO_8859_1), enc).replace("\0", ""));
         return kf8 ? s.replaceFirst("^\\s*<\\?xml[^>]*\\?>", "") : "<html><head><title></title></head><body>" + s + "</body></html>";
     }

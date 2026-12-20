@@ -362,4 +362,19 @@ public class MobiTest {
         assertEquals("<html><head><title></title></head><body>" + want + want + "</body></html>", b.text("part1.html"));
         b.close();
     }
+
+    /** The tag is damaged, but it still becomes a link, so the place it points at needs its mark. */
+    @Test public void aLinkWithoutItsSignStillHasATarget() throws Exception {
+        Kindles k = new Kindles(); k.pack = 1;
+        byte[] d = k.newer();
+        String s = new String(d, "ISO-8859-1");
+        int at = s.indexOf("href=\"kindle:pos");
+        assertTrue(at > 0);
+        d[at + 4] = ' ';
+        Epub b = open(d);
+        Matcher m = Pattern.compile("href \"(part\\d+\\.html)#(fp\\d+)\"").matcher(b.text("part1.html"));
+        assertTrue(m.find());
+        assertTrue(at(b, m.group(1), m.group(2)).startsWith("\u20ac Two"));
+        b.close();
+    }
 }
