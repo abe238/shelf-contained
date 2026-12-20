@@ -152,7 +152,7 @@
       if (r.state === 'progress') { progress(r, 0); return; }
       end(); free.note = ''; redraw();
       if (r.state === 'got') { onLibrary(); var b = S.books().filter(function (x) { return x.id === r.id; })[0]; if (b && S.tab() === 'free' && !$('library').hidden && $('about').hidden) S.openBook(b); else free.note = 'The book is on this device.'; S.speak('The book is on this device.'); }
-      else if (r.code === 'not_epub') S.card({ text: 'This link is not an EPUB book. Share the link of the download itself, not of the page it is on.' });
+      else if (r.code === 'not_epub') S.card({ text: 'This link is not an EPUB or Kindle book. Share the link of the download itself, not of the page it is on.' });
       else if (r.code !== 'cancelled') S.card({ text: r.message });
     }, function (t) { Native.getLink(address, t); });
     redraw();

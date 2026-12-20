@@ -595,7 +595,7 @@ public final class Online {
             case "too_big": return "This is too big to download.";
             case "moved_away": return "The server sends you to another address. For your safety, the app does not follow.";
             case "no_room": return "There is not enough free space on this device.";
-            case "not_epub": return "This file is not an EPUB book.";
+            case "not_epub": return "This file is not an EPUB or Kindle book.";
             case "locked": return "This book is locked with copy protection, so it cannot be opened here.";
             case "damaged": return "This book is damaged.";
             case "cancelled": return "Cancelled.";

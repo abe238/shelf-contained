@@ -25,7 +25,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Many apps give a book a general type, or none. The app looks inside the file to see whether it is an EPUB. -->
+            <!-- Many apps give a book a general type, or none. The app looks inside the file to see whether it is a book. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -35,8 +35,12 @@
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
+                <data android:mimeType="application/x-mobi8-ebook" />
             </intent-filter>
-            <!-- Any other type, and no type, only when the address ends in .epub. Each pattern allows one more dot before that. -->
+            <!-- Any other type, and no type, only when the address ends like a book. Each pattern allows one more dot before that. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,6 +52,21 @@
                 <data android:pathPattern=".*\\..*\\..*\\.epub" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.epub" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.epub" />
+                <data android:pathPattern=".*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\.prc" />
+                <data android:pathPattern=".*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.prc" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -61,6 +80,21 @@
                 <data android:pathPattern=".*\\..*\\..*\\.epub" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.epub" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.epub" />
+                <data android:pathPattern=".*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mobi" />
+                <data android:pathPattern=".*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.azw.*" />
+                <data android:pathPattern=".*\\.prc" />
+                <data android:pathPattern=".*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.prc" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.prc" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -70,6 +104,10 @@
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-mobipocket-ebook" />
+                <data android:mimeType="application/vnd.amazon.ebook" />
+                <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
+                <data android:mimeType="application/x-mobi8-ebook" />
             </intent-filter>
             <!-- A link to a book: tapped in a browser, or shared as text. The app asks before it connects. -->
             <intent-filter>

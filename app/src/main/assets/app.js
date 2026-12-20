@@ -163,7 +163,7 @@
   $('sample').onclick = function () { Native.addSample(); };
   $('findfree').onclick = function () { pickShelf('free'); };
   var WHY = {
-    not_epub: ' is not an EPUB book.', locked: ' is copy-protected and cannot be opened here.', damaged: ' is damaged and cannot be opened.', too_big: ' is too large.',
+    not_epub: ' is not an EPUB or Kindle book.', locked: ' is copy-protected and cannot be opened here.', damaged: ' is damaged and cannot be opened.', too_big: ' is too large.',
     no_room: ' does not fit. This device is nearly full.', no_access: ' cannot be reached. Use Add a book to choose this file.', failed: ' could not be read.' };
   window.onAdded = function (r) { // r.show: the person is waiting for these books, so go to them. r.open: one book that was opened from another app.
     onLibrary(); if (r.show) closeCard();

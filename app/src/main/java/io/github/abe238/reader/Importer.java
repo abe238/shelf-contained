@@ -1,7 +1,9 @@
 package io.github.abe238.reader;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -79,7 +81,46 @@ class Importer {
                 return new Result(DUPLICATE, id, e.title);
             }
         }
-        if (!zip(temp)) return new Result(NOT_EPUB, "", name);
+        File made = null;
+        try {
+            if (!zip(temp)) {
+                if (locked(temp)) return new Result(LOCKED, "", name);
+                if (!Mobi.is(temp)) return new Result(NOT_EPUB, "", name);
+                made = File.createTempFile("new", ".part", dir);
+                String bad = convert(temp, made);
+                if (bad != null) return new Result(bad, "", name);
+                size = made.length();
+            }
+            return install(made == null ? temp : made, e, id, size, name, origin);
+        } finally {
+            if (made != null) made.delete();
+        }
+    }
+
+    /** Turns a Kindle-type book into an EPUB, once. From then on it is a book like any other. Null when that worked. */
+    private String convert(File from, File to) {
+        try (FileOutputStream file = new FileOutputStream(to)) {
+            BufferedOutputStream out = new BufferedOutputStream(new FilterOutputStream(file) {
+                private long size, check;
+                @Override public void write(byte[] b, int at, int n) throws IOException {
+                    size += n;
+                    if (size > most) throw new Book.TooBig("converted book");
+                    if (size >= check) { if (room() < RESERVE) throw new IOException("no room"); check = size + (1 << 20); }
+                    out.write(b, at, n);
+                }
+            }, 65536);
+            Mobi.convert(from, out);
+            out.flush();
+            file.getFD().sync();
+            return null;
+        }
+        catch (Book.Protected x) { return LOCKED; }
+        catch (Epub.NotEpub x) { return NOT_EPUB; }
+        catch (Book.TooBig | OutOfMemoryError x) { return TOO_BIG; }
+        catch (Throwable x) { return room() < RESERVE ? NO_ROOM : DAMAGED; }
+    }
+
+    private Result install(File temp, Shelf.Entry e, String id, long size, String name, String origin) throws IOException {
         File cover = shelf.coverFile(id), book = shelf.bookFile(id);
         try (Epub b = new Epub(temp)) {
             e.title = b.title.isEmpty() ? bare(name) : b.title;
@@ -105,8 +146,13 @@ class Importer {
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) { return r.length() > 4 && r.readInt() == 0x504b0304; }
     }
 
+    /** The newest Kindle books. They start with "DRMION", and there is no way to open them. */
+    private static boolean locked(File f) throws IOException {
+        try (RandomAccessFile r = new RandomAccessFile(f, "r")) { return r.length() > 8 && r.readLong() == 0xea44524d494f4eeeL; }
+    }
+
     private static String bare(String name) {
-        String s = Epub.cut(Book.clean(name.replaceFirst("(?i)\\.epub$", "")));
+        String s = Epub.cut(Book.clean(name.replaceFirst("(?i)\\.(epub|mobi|prc|azw3?|pdb)$", "")));
         return s.isEmpty() ? "Untitled" : s;
     }
 

@@ -129,7 +129,7 @@ function standIn() {
 
     // ---- files that are not taken, and a book opened from another app
     await js(`onAdded({ ok: [], bad: [{ name: 'notes.txt', code: 'not_epub' }, { name: '', code: 'locked' }] })`);
-    is((await js(`${id('card')}.innerText`)).includes('“notes.txt” is not an EPUB book.'), 'says what was wrong'); await shot('bad'); await tap(button('Close'));
+    is((await js(`${id('card')}.innerText`)).includes('“notes.txt” is not an EPUB or Kindle book.'), 'says what was wrong'); await shot('bad'); await tap(button('Close'));
     await js(`onAdded({ ok: [T.books[0].id], bad: [], show: true, open: true })`); await idle(); same((await st()).book, 'The Salt Road', 'an opened book opens');
 
     // ---- the reader
@@ -234,7 +234,7 @@ function standIn() {
     await answer({ state: 'progress', done: 5, all: 10 }); is((await text('free')).includes('Getting the book, 50%'), 'its progress');
     await js(`onLink('https://books.example/b.epub')`); is((await text('card')).includes('still coming'), 'a second link waits'); await js('back()');
     await answer({ state: 'got', id: await js('T.books[0].id') }); await idle(); same((await st()).book, await js('T.books[0].title'), 'the book opens'); await js('back()');
-    await js(`onLink('https://books.example/page')`); await answer({ state: 'error', code: 'not_epub', message: 'x' }); is((await text('card')).includes('not an EPUB book'), 'a link to a page says what to do'); await shot('link-page'); await js('back()');
+    await js(`onLink('https://books.example/page')`); await answer({ state: 'error', code: 'not_epub', message: 'x' }); is((await text('card')).includes('not an EPUB or Kindle book'), 'a link to a page says what to do'); await shot('link-page'); await js('back()');
     for (const [w, h] of [[360, 640], [480, 768], [1280, 800]]) { await size(w, h); for (const t of ['servers', 'free']) { await tap(tabOf(t)); is(await js(`${id('library')}.scrollWidth <= innerWidth`), t + ' fits at ' + w); await shot(t + '-' + w); } } await size(480, 768);
 
     // ---- a page that is only a picture keeps its place in every layout
