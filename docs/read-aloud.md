@@ -68,7 +68,7 @@ Still here? You do this once, and a computer makes it easier.
 
 The last column is the app's own limit, and you can change it. The app counts before it sends. At the limit it goes back to the voice of your device. It only knows about itself: a second tablet, or anything else that uses the same billing account, is not in the count.
 
-Replays cost nothing. The app keeps the sound of what it has read, up to 500 MB, and you can delete it.
+Replays cost nothing while the app still has the sound. It keeps up to 500 MB, drops the oldest book first, and you can delete it all. Hearing a deleted page again costs again.
 
 ### Step 1: Make a project
 
