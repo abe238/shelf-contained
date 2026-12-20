@@ -2,7 +2,7 @@
 
 You need an Android phone or tablet with Android 6.0 or newer. The app is not in an app store. You get it from this repository.
 
-Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. If something is wrong on your phone, please [open an issue](https://github.com/abe238/shelf-contained/issues).
+Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud was tested in silence, on the emulators only, and the Google Cloud voice has never run with a real key. If something is wrong on your phone, please [open an issue](https://github.com/abe238/shelf-contained/issues).
 
 ## On the device
 

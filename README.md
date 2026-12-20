@@ -130,7 +130,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet.
+Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud was tested in silence, on the emulators only, and the Google Cloud voice has never run with a real key.
 
 ## Build
 
