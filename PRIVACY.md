@@ -48,7 +48,7 @@ Only after you tap Play in a book.
 - The app does not send the title, the author, your library or your reading place as such. The text can still give the book away.
 - It uses your own Google account and billing. Google's terms apply. Past the free amount, Google charges you. The app counts the characters it sends each month, and stops at a limit that you can lower. It counts this device only. Other devices and apps on the same Google account are not in the count.
 - You type the key into a window of Android, so it never passes through the page that shows the book. It is encrypted with a key that stays in the Android Keystore. The app never shows it again, writes it to no log, and puts it in no backup. **Remove key** deletes it from the device, but does not cancel it at Google.
-- The sound is kept on the device, up to 500 MB, so that nothing is paid for twice while it is there. **Delete all clips** removes it, and the sound of a book goes when you remove the book.
+- The sound is kept on the device, up to 500 MB, so that nothing is paid for twice while it is there. A piece whose sound never arrived is sent again when you play it again. **Delete all clips** removes it, and the sound of a book goes when you remove the book.
 
 How to set it up, limit it and turn it off: [docs/read-aloud.md](docs/read-aloud.md).
 
