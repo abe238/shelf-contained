@@ -27,6 +27,7 @@ eq(B.settings({ size: 14, font: 'x; color: red', theme: 'night', bright: 2, warm
 eq(B.settings({ bright: 0, warm: 1, size: 27 }), { value: { size: 27, bright: 0, warm: 1 }, dropped: false });
 eq(B.settings({ awake: true }), { value: { awake: true }, dropped: false }); eq(B.settings({ awake: false, size: 19 }), { value: { awake: false, size: 19 }, dropped: false });
 for (const bad of ['true', 1, null, [], {}]) eq(B.settings({ awake: bad, size: 19 }), { value: { size: 19 }, dropped: true });
+eq(B.merge({ places: {}, favs: [], settings: {} }, B.read(B.make({}, [], { size: 19, awake: true }, [], 1).text).data, false).settings, { size: 19, awake: true });
 
 // ---- making and reading
 const made = B.make(example.places, example.favs, example.settings, example.books.map(b => Object.assign({ origin: 'https://books.example/secret', size: 5 }, b)), example.made);

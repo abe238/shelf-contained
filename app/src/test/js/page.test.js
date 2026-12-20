@@ -237,6 +237,7 @@ function standIn() {
     await js(`onLink('https://books.example/page')`); await answer({ state: 'error', code: 'not_epub', message: 'x' }); is((await text('card')).includes('not an EPUB or Kindle book'), 'a link to a page says what to do'); await shot('link-page'); await js('back()');
     await js(`onLink('https://books.example/d.epub')`); await answer({ state: 'error', code: 'no_answer', message: 'Cut off.' }); is((await text('card')).includes('Cut off.') && await js(`!!${button('Try again')}`), 'a link that was cut off offers another try');
     await tap(button('Try again')); same((await net()).pop().slice(0, 2), ['getLink', 'https://books.example/d.epub'], 'and asks for the same link again'); await answer({ state: 'error', code: 'not_found', message: 'Gone.' }); is((await text('card')).includes('Gone.') && !await js(`!!${button('Try again')}`), 'a page that is missing offers none'); await js('back()');
+    await js(`onLink('https://books.example/d.epub')`); await answer({ state: 'error', code: 'away', message: 'Stopped.' }); is(await js(`!!${button('Try again')}`), 'a link that stopped because the app left the screen offers another try'); await js('back()');
     for (const [w, h] of [[360, 640], [480, 768], [1280, 800]]) { await size(w, h); for (const t of ['servers', 'free']) { await tap(tabOf(t)); is(await js(`${id('library')}.scrollWidth <= innerWidth`), t + ' fits at ' + w); await shot(t + '-' + w); } } await size(480, 768);
 
     // ---- a page that is only a picture keeps its place in every layout
