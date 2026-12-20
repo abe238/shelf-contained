@@ -20,7 +20,7 @@ function standIn() {
     addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => true, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
     library: () => JSON.stringify({ books: T.books, busy: !!T.busy }), offline: () => T.off, setOffline: on => { T.off = on; localStorage.off = on ? '1' : ''; if (window.onNet) onNet('', { state: 'offline', on }); },
     removeBook: id => { T.books = T.books.filter(b => b.id !== id); T.save(); return true; },
-    open: id => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
+    openPdf: () => 0, open: id => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
   window.Native = new Proxy(N, { get: (t, k) => (...a) => { if (k !== 'load' && k !== 'store') T.calls.push([k, ...a]); return t[k] ? t[k](...a) : undefined; } });
 }
 
@@ -129,7 +129,7 @@ function standIn() {
 
     // ---- files that are not taken, and a book opened from another app
     await js(`onAdded({ ok: [], bad: [{ name: 'notes.txt', code: 'not_epub' }, { name: '', code: 'locked' }] })`);
-    is((await js(`${id('card')}.innerText`)).includes('“notes.txt” is not an EPUB or Kindle book.'), 'says what was wrong'); await shot('bad'); await tap(button('Close'));
+    is((await js(`${id('card')}.innerText`)).includes('“notes.txt” is not an EPUB, Kindle or PDF book.'), 'says what was wrong'); await shot('bad'); await tap(button('Close'));
     await js(`onAdded({ ok: [T.books[0].id], bad: [], show: true, open: true })`); await idle(); same((await st()).book, 'The Salt Road', 'an opened book opens');
 
     // ---- the reader

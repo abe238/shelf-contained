@@ -2,8 +2,8 @@
 // Shows a PDF. app.js opens, lists and saves it like any book, with one part for each page. Here are the pictures of the pages, and the fingers on them.
 // Java draws a picture for /pdf/T/PAGE/WIDE/HIGH/X/Y/W/H/AHEAD: the page as a whole is WIDE x HIGH pixels of the screen, and the picture is the part that shows. So it is never larger than the screen.
 (function () {
-  var S = window.Shelf, $ = S.$, FOOT = 44, LARGEST = 6, TOLD = 'A PDF has fixed pages, so search and text size do not work for it, but two fingers make a page larger.';
-  var t = 0, count = 0, wide = 0, high = 0, dpr = 1; // The open PDF, its pages, and the room for a page in pixels of the screen.
+  var S = window.Shelf, $ = S.$, FOOT = 44, LARGEST = 6, TRIES = 5, TOLD = 'A PDF has fixed pages, so search and text size do not work for it, but two fingers make a page larger.';
+  var t = 0, book = '', opening = false, count = 0, wide = 0, high = 0, dpr = 1; // The number of the open PDF for Java, its id, whether onPdf is still to come, its pages, and the room for a page in pixels of the screen.
   // What the person wants to see: zoom is the width of the page in widths of the screen, or 0 for the start view. x and y are the part of the page left of the screen and above it.
   var view = null, laid = null, run = 0, failed = false, slow = 0;
   var sizes = {}, coming = {}, pics = {}, keep = [], shown = null; // keep has the paths of the pictures that are wanted: this one, the next and the one before.
@@ -22,21 +22,28 @@
   }
 
   // ---------------------------------------------------------------- asking for sizes and pictures
-  // What is on its way is not asked for twice. When Java dropped it for a newer page (409) and it is wanted again by now, it is asked for once more.
-  function once(key, path, my, use) {
-    var ask = function () {
-      var p = coming[key] = fetch('/pdf/' + t + '/' + path).then(function (r) { if (!r.ok) throw r.status; return use(r); }), over = function () { if (coming[key] === p) delete coming[key]; };
-      p.then(over, over); return p;
-    };
-    return !coming[key] ? ask() : coming[key].catch(function (e) { if (e !== 409 || my !== run) throw e; return ask(); });
+  // What is on its way is not asked for twice. 409 means that Java dropped it for a newer page, but two requests of the same instant can also
+  // reach Java in the wrong order. So what is still wanted is asked for again, at most as often as tries says.
+  function once(key, path, my, tries, use) {
+    var p = coming[key], into = coming;
+    if (!p) {
+      p = into[key] = fetch('/pdf/' + t + '/' + path).then(function (r) { if (!r.ok) throw r.status; return use(r); });
+      var over = function () { if (into[key] === p) delete into[key]; }; p.then(over, over);
+    }
+    return p.catch(function (e) {
+      if (e !== 409 || my !== run || !tries) throw e;
+      return new Promise(function (go) { setTimeout(go, 50); }).then(function () { if (my !== run) throw 409; return once(key, path, my, tries - 1, use); });
+    });
   }
-  function size(page, my) {
+  function size(page, my, tries) {
     var into = sizes; if (into[page]) return Promise.resolve();
-    return once(page + '/size', page + '/size', my, function (r) { return r.json().then(function (s) { if (!(s.w > 0 && s.h > 0)) throw 422; into[page] = s; }); });
+    // It waits behind a page that hangs, for up to 15 seconds. Only a picture that is wanted now ends that one, so the smallest there is is asked for.
+    if (tries) setTimeout(function () { if (my === run && !into[page]) fetch('/pdf/' + t + '/' + page + '/1/1/0/0/1/1/0').catch(function () {}); }, 500);
+    return once(page + '/size', page + '/size', my, tries, function (r) { return r.json().then(function (s) { if (!(s.w > 0 && s.h > 0)) throw 422; into[page] = s; }); });
   }
   function picture(g, ahead, my) {
     var into = pics; if (into[g.path]) return Promise.resolve(into[g.path]);
-    return once(g.path, g.path + '/' + ahead, my, function (r) { return r.arrayBuffer().then(function (b) {
+    return once(g.path, g.path + '/' + ahead, my, ahead ? 0 : TRIES, function (r) { return r.arrayBuffer().then(function (b) {
       if (into !== pics || keep.indexOf(g.path) < 0) { drop(b); throw 409; } // Nobody waits for it any more.
       if (b.byteLength !== g.w * g.h * 4) throw 502;
       var c = S.el('canvas'); c.width = g.w; c.height = g.h; c.getContext('2d', { alpha: false }).putImageData(new ImageData(new Uint8ClampedArray(b), g.w, g.h), 0, 0); drop(b);
@@ -71,13 +78,14 @@
     var my = ++run, page = view.page; failed = false; say(''); clearTimeout(slow);
     if (shown && shown.g.page !== page) put(null); // Never a picture under the number of another page.
     if (!sizes[page]) $('paper').hidden = true;
+    if (opening) { say('Opening\u2026'); return; } // onPdf draws it.
     slow = setTimeout(function () { if (!shown) say('Drawing this page\u2026'); }, 800);
-    size(page, my).then(function () {
+    size(page, my, TRIES).then(function () {
       if (my !== run) return;
-      laid = lay(view); keep = [laid.path]; [1, -1].forEach(function (d) { var v = after(view, d); if (v && sizes[v.page]) keep.push(lay(v).path); }); tidy(); place();
+      laid = lay(view); knob(); keep = [laid.path]; [1, -1].forEach(function (d) { var v = after(view, d); if (v && sizes[v.page]) keep.push(lay(v).path); }); tidy(); place();
       return picture(laid, 0, my).then(function (p) { if (my !== run) return; clearTimeout(slow); say(''); put(p); S.pdfBroken(false); });
     }).catch(function (e) {
-      if (my !== run) return; if (e === 409) { my = 0; return; } // The PDF was closed, so nothing is asked for ahead either.
+      if (my !== run) return;
       if (typeof e !== 'number') console.log('pdf failed ' + e);
       clearTimeout(slow); failed = true; S.pdfBroken(!shown);
       say('Page ' + (page + 1) + (e === 422 ? ' is damaged and cannot be shown.' : e === 504 ? ' took too long to draw.' : ' could not be drawn this time.') + ' You can turn the page to carry on.', true);
@@ -85,7 +93,7 @@
   }
   function ahead(d, my) { // What goes wrong here is said when the person gets there.
     var v = my === run && after(view, d); if (!v) return;
-    return size(v.page, my).then(function () { if (my !== run) return; var g = lay(v); keep.push(g.path); return picture(g, 1, my); }).catch(function () {});
+    return size(v.page, my, 0).then(function () { if (my !== run) return; var g = lay(v); keep.push(g.path); return picture(g, 1, my); }).catch(function () {});
   }
   function names() { var n = 'Page ' + (view.page + 1) + ' of ' + count; $('pages').setAttribute('aria-label', 'Picture of page ' + (view.page + 1) + ' of ' + count); $('seek').setAttribute('aria-valuetext', n); }
 
@@ -93,31 +101,47 @@
   function dress(on) { // What needs text is hidden in app.css, by this class.
     $('reader').className = on ? 'pdf' : ''; $('contents').setAttribute('aria-label', on ? 'Bookmarks' : 'Contents, bookmarks and highlights');
     $('toc').querySelector('h1').textContent = on ? 'Bookmarks' : 'Contents'; $('closetoc').setAttribute('aria-label', on ? 'Close bookmarks' : 'Close contents');
+    $('size').setAttribute('aria-label', on ? 'Zoom' : 'Text size'); $('size').removeAttribute('aria-valuetext');
+    [['smaller', 'Smaller', '\u2212', 'A'], ['larger', 'Larger', '+', 'A']].forEach(function (b) { $(b[0]).setAttribute('aria-label', b[1] + (on ? ' page' : ' text')); $(b[0]).textContent = on ? b[2] : b[3]; });
     $('seek').max = on ? 0 : 1000; $('seek').removeAttribute('aria-valuetext');
   }
   function forget() {
-    run++; t = count = 0; clearTimeout(slow); clearTimeout(tapped); tapped = 0; put(null); keep = []; tidy(); sizes = {}; coming = {}; pics = {}; view = laid = hand = null; failed = false;
+    run++; t = count = 0; opening = false; clearTimeout(slow); clearTimeout(tapped); tapped = 0; put(null); keep = []; tidy(); sizes = {}; coming = {}; pics = {}; view = laid = hand = null; failed = false;
     $('paper').hidden = true; $('pages').removeAttribute('aria-label'); say('');
   }
   window.onPdf = function (e) { // The answer to Native.openPdf. One that comes after the PDF was closed has an old number.
-    if (!t || e.t !== t || count) return;
+    if (!opening || e.t !== t) return; opening = false;
     if (e.fail) { S.pdfFailed(e.fail); return; }
+    if (count) return draw(); // It was opened again.
     count = e.pages; say(''); measure(); $('seek').max = count - 1; view = { page: 0, zoom: 0, x: 0, y: 0 }; S.pdfPages(count);
     if (!S.get('pdftold', false)) { S.put('pdftold', true); S.card({ text: TOLD }); }
   };
+  // Java remembers a page that hung, and does not try it again. So Try again opens the PDF again, in a new process. The place, the zoom and the pictures stay.
+  function again() { t = Native.openPdf(book); coming = {}; opening = true; if (!t) return S.pdfFailed('stopped'); draw(); }
   function show(page, last) { hand = null; view = { page: page, zoom: view.zoom, x: view.x, y: last ? 1 : 0 }; names(); draw(); }
   function turn(d) {
     var v = count && after(view, d); if (!v) return; hand = null;
     if (v.page === view.page) { view = v; draw(); } else S.show(v.page, { last: d < 0 });
   }
   window.Pdf = {
-    open: function (id) { var n = Native.openPdf(id); if (!n) return false; forget(); t = n; dress(true); $('where').textContent = $('pct2').textContent = ''; say('Opening\u2026'); return true; },
+    open: function (id) { var n = Native.openPdf(id); if (!n) return false; forget(); t = n; book = id; opening = true; dress(true); $('where').textContent = $('pct2').textContent = ''; say('Opening\u2026'); return true; },
     close: function () { forget(); dress(false); },
-    show: show, turn: turn,
+    show: show, turn: turn, zoom: zoom, knob: knob,
     paint: function () { if (shown) night(shown); }, // Day or night has changed. The other pictures follow when they are shown.
     fit: function () { if (!count) return; var w = wide, h = high, r = dpr; measure(); if (w !== wide || h !== high || r !== dpr) { hand = null; draw(); } }
   };
   $('seek').addEventListener('input', function () { if (!count) return; var n = 'Page ' + (+this.value + 1) + ' of ' + count; $('where').textContent = n; this.setAttribute('aria-valuetext', n); });
+
+  // The slider for the text size, 15 to 27, sets the zoom here: from the start view to six times as large. The middle of the screen stays where it is.
+  function zoom(n) {
+    if (!view || !sizes[view.page]) return; var g = lay(view), W = g.start * Math.pow(LARGEST, (n - 15) / 12), k = W / g.wide; hand = null;
+    view = { page: view.page, zoom: n > 15 ? W / wide : 0, x: ((wide / 2 - g.left) * k - wide / 2) / W, y: ((high / 2 - g.top) * k - high / 2) / (g.high * k) };
+    g = lay(view); view.x = g.x / g.wide; view.y = g.y / g.high; draw();
+  }
+  function knob() {
+    var k = view && sizes[view.page] ? Math.max(1, lay(view).wide / lay(view).start) : 1;
+    $('size').value = 15 + Math.round(12 * Math.log(k) / Math.log(LARGEST)); $('size').setAttribute('aria-valuetext', Math.round(k * 100) + '%');
+  }
 
   // ---------------------------------------------------------------- fingers
   // Two fingers zoom, one moves a page that is larger than the screen. Meanwhile only the picture that is there is moved, and the sharp one is asked for when the fingers are gone.
@@ -147,7 +171,7 @@
   }
   var box = $('pdf'), quiet = { passive: true };
   box.addEventListener('touchstart', begin, quiet); box.addEventListener('touchmove', move, quiet); box.addEventListener('touchend', end, quiet); box.addEventListener('touchcancel', end, quiet);
-  $('pdfagain').onclick = function (e) { e.stopPropagation(); draw(); };
+  $('pdfagain').onclick = function (e) { e.stopPropagation(); again(); };
   // The sides turn at once, so that quick taps turn quickly. In the middle of a zoomed page a tap waits for a second one, which goes back to the start view.
   box.onclick = function (e) {
     if (Date.now() - movedAt < 50) return; if (!$('sheet').hidden) return S.chrome(false);

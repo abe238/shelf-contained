@@ -95,7 +95,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #c.turn{transition:transform 180ms cubic-bezier(.22,1,.36,1)}
 #foot{position:absolute;left:38px;right:38px;bottom:16px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
 /* A PDF. Its pages are pictures, so what needs text is hidden. */
-#pdf,.pdf #view,.pdf #seekword,.pdf #fonts,.pdf #sheet>.line:first-child{display:none}
+#pdf,.pdf #view,.pdf #seekword,.pdf #fonts{display:none}
 .pdf #pdf{display:block;position:absolute;top:0;left:0;right:0;bottom:0;touch-action:none}
 .pdf #foot{left:38px!important;right:38px!important;pointer-events:none}
 #pages{position:absolute;top:0;left:0;right:0;bottom:44px;overflow:hidden}

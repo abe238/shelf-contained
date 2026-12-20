@@ -163,7 +163,7 @@
   $('sample').onclick = function () { Native.addSample(); };
   $('findfree').onclick = function () { pickShelf('free'); };
   var WHY = {
-    not_epub: ' is not an EPUB or Kindle book.', locked: ' is copy-protected and cannot be opened here.', damaged: ' is damaged and cannot be opened.', too_big: ' is too large.',
+    not_epub: ' is not an EPUB, Kindle or PDF book.', locked: ' is copy-protected and cannot be opened here.', damaged: ' is damaged and cannot be opened.', too_big: ' is too large.',
     no_room: ' does not fit. This device is nearly full.', no_access: ' cannot be reached. Use Add a book to choose this file.', failed: ' could not be read.',
     stopped: ' could not be opened this time. Please try again.', password: ' is locked with a password and cannot be opened here. Save a copy without the password, then add that.' };
   function why(code, pdf) { return WHY[code === 'locked' && pdf ? 'password' : code] || WHY.failed; }
@@ -723,8 +723,8 @@
   $('home').onclick = closeBook;
   $('prev').onclick = function () { turn(-1); tell(); }; $('next').onclick = function () { turn(1); tell(); }; $('show').onclick = function (e) { e.stopPropagation(); chrome(true); $('home').focus(); };
   function tell() { setTimeout(function () { if (book && !busy) speak(chapterName() + ', ' + $('pct').textContent + (pdf ? ' of the book' : ', page ' + (page + 1) + ' of ' + pages + ' in this chapter')); }, 500); }
-  function controls() { $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); }
-  function resize(n) { n = Math.max(15, Math.min(27, n)); if (n === set.size || busy) return controls(); set.size = n; put('settings', set); controls(); reflow(); }
+  function controls() { if (pdf) Pdf.knob(); else $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); }
+  function resize(n) { n = Math.max(15, Math.min(27, n)); if (pdf) return Pdf.zoom(n); if (n === set.size || busy) return controls(); set.size = n; put('settings', set); controls(); reflow(); }
   $('smaller').onclick = function () { resize(+$('size').value - 1); }; $('larger').onclick = function () { resize(+$('size').value + 1); };
   $('size').onchange = function () { resize(+this.value); };
   $('stayon').onclick = function () { set.awake = !set.awake; put('settings', set); controls(); touched(); }; // Turned off, the usual ten minutes start now.
