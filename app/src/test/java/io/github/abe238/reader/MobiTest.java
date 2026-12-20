@@ -266,18 +266,21 @@ public class MobiTest {
 
     @Test public void plainTextMayTalkAboutMarkup() throws Exception {
         assertEquals("How to write <p> in HTML. |", words(open(new Kindles().plain("How to write <p> in HTML."))));
+        String s = "In HTML, <body> starts the page. The <title> tag sets the label.";
+        assertEquals(s + " |", words(open(new Kindles().plain(s))));
+        assertEquals("Real page |", words(open(new Kindles().plain("\n<html><body><p>Real page</p></body></html>"))));
     }
 
     @Test public void aPictureHasOneAddressAndAQuotedSignEndsNoTag() throws Exception {
-        Epub b = open(new Kindles().old("<html><body><p>Go <a title=\"A > B\" filepos={two}>there</a>.<img src=\"old.png\" recindex=\"1\"></p><mbp:pagebreak/><p title='c > d'>[two]Two</p></body></html>"));
+        Epub b = open(new Kindles().old("<html><body><!-- inches = \" --><img recindex=2><p>Go <a title=\"A > B\" filepos={two}>there</a>.<img src=\"old.png\" recindex=\"1\"></p><mbp:pagebreak/><p title='c > d'>[two]Two</p></body></html>"));
         String t = b.text("part1.html");
-        assertTrue(t, t.contains("<img src=\"img/1.jpg\"") && !t.contains("old.png"));
+        assertTrue(t, t.contains("<img src=\"img/1.jpg\"") && !t.contains("old.png") && t.contains("<img src=\"img/2.png\""));
         links(b, "Two");
         b.close();
     }
 
     @Test public void contentsInCapitalsWithNamedLetters() throws Exception {
-        Epub b = open(new Kindles().old("<HTML><HEAD><TITLE>The Trip</TITLE><GUIDE><REFERENCE TYPE=\"toc\" FILEPOS={toc}></GUIDE></HEAD><BODY><mbp:pagebreak/><P>[one]Start</P><mbp:pagebreak/><P>[toc]<A FILEPOS={one}>Na&iuml;ve</A></P></BODY></HTML>"));
+        Epub b = open(new Kindles().old("<HTML><HEAD><TITLE>The Trip</TITLE><GUIDE><REFERENCE TYPE=\"toc\" FILEPOS={toc}></GUIDE></HEAD><BODY><mbp:pagebreak/><P>[one]Start</P><mbp:pagebreak/><P>[toc]<A\nFILEPOS={one}>Na&iuml;ve</A></P></BODY></HTML>"));
         assertEquals(1, b.toc.size());
         assertEquals("Na\u00efve", b.toc.get(0).title);
         assertEquals("no empty first chapter", 2, b.spine.size());
@@ -300,5 +303,40 @@ public class MobiTest {
     @Test public void anEpubKeepsItsOwnFileName() throws Exception {
         assertEquals("History", Importer.kindleName("History.mobi"));
         assertEquals("History.epub", Importer.kindleName("History.epub"));
+    }
+
+    @Test public void attributesThatAreThereAlreadyGiveWay() throws Exception {
+        Epub b = open(new Kindles().old("<html><body><p style=\"font-style:italic\" align=\"center\">Go <a href=\"#old\" filepos={two}>there</a>.</p><mbp:pagebreak/><p>[two]Two</p></body></html>"));
+        String t = b.text("part1.html");
+        assertTrue(t, t.contains("<p style=\"text-align:center;font-style:italic\">") && !t.contains("#old"));
+        links(b, "Two");
+        b.close();
+    }
+
+    @Test public void anEmptyNameDoesNotEndTheContents() throws Exception {
+        byte[] b = new Kindles().newer();
+        // The first name becomes an empty one, and what it held becomes one name of the rest of its length.
+        String s = new String(b, "ISO-8859-1");
+        int at = s.lastIndexOf((char) (128 | Kindles.LABELS[0].getBytes("UTF-8").length) + new String(Kindles.LABELS[0].getBytes("UTF-8"), "ISO-8859-1"));
+        assertTrue(at > 0);
+        b[at + 1] = (byte) (128 | Kindles.LABELS[0].getBytes("UTF-8").length - 1);
+        b[at] = (byte) 128;
+        Epub e = open(b);
+        assertEquals("Two \u2013 caf\u00e9 & tea", e.toc.get(0).title);
+        assertEquals(2, e.toc.size());
+        e.close();
+    }
+
+    /** A chapter that the table leaves out is noticed also when it starts with a lot of space. */
+    @Test public void aMissingChapterBehindSpaceIsNoticed() throws Exception {
+        Kindles k = new Kindles(); k.pack = 1;
+        byte[] b = k.newer();
+        String s = new String(b, "ISO-8859-1");
+        int two = s.indexOf("<html", s.indexOf("<html") + 5), end = s.indexOf(".q{font-style");
+        assertTrue(two > 0 && end > two);
+        set(b, s.lastIndexOf("INDX", find(b, "SKEL0000000000")) + 24, 1);
+        Arrays.fill(b, two, end - 1, (byte) ' ');
+        b[end - 1] = 'x';
+        refused(Importer.DAMAGED, b);
     }
 }
