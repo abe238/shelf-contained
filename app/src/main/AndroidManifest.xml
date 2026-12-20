@@ -129,5 +129,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- They draw the pages of a PDF, each in a process of its own without files, network or rights. The second is for books being added. -->
+        <service android:name=".PdfService" android:exported="false" android:isolatedProcess="true" android:process=":pdf" />
+        <service android:name=".PdfService$Import" android:exported="false" android:isolatedProcess="true" android:process=":pdfadd" />
     </application>
 </manifest>
