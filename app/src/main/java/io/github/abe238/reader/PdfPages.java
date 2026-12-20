@@ -29,14 +29,14 @@ import java.util.Iterator;
 /**
  * One open PDF. The pages are drawn by PdfService, whose answers are not trusted: they are numbers and pixels, checked here.
  * When its process dies or takes too long, it is dropped, and the next question starts a new one.
- * Every question is answered exactly once, on the main thread, unless close() comes first.
+ * Every question is answered exactly once, on the main thread, unless close() or forget() comes first.
  * One at a time for each of the two services: close the old one before the new one opens.
  * What failed is not tried again for ever: a file that did not open, and a page that took too long or ended its process three times, get
  * the same answer until the end. For "Try again" the page opens the PDF again, with a new PdfPages.
  */
 final class PdfPages {
-    /** SLOW: no answer in time. DIED: the process ended, also when tried again. STALE: not drawn, because a newer page was asked for. */
-    static final int OK = PdfService.OK, LOCKED = PdfService.LOCKED, DAMAGED = PdfService.DAMAGED, SLOW = 3, DIED = 4, STALE = 5;
+    /** SLOW: no answer in time. DIED: the process ended, also when tried again. STALE: not answered, because a newer page was asked for. BIG: more pages than MOST_PAGES. */
+    static final int OK = PdfService.OK, LOCKED = PdfService.LOCKED, DAMAGED = PdfService.DAMAGED, SLOW = 3, DIED = 4, STALE = 5, BIG = 6;
     static final int OPEN_MS = 20000, PAGE_MS = 15000, HURRY_MS = 2000;
     static final int MOST_PAGES = 10000, MOST_POINTS = 14400;
     private static final int OPEN_TRIES = 2, PAGE_TRIES = 3;
@@ -80,7 +80,7 @@ final class PdfPages {
 
     /**
      * Draws w x h pixels from x, y on, of a page that is wide x high pixels as a whole. Never more than the screen has.
-     * A page for the screen takes the place of all that still wait. One drawn ahead waits for its turn.
+     * A page for the screen takes the place of all that still wait, except for its own size. One drawn ahead waits for its turn.
      */
     void draw(int page, int wide, int high, int x, int y, int w, int h, boolean ahead, Answer then) {
         DisplayMetrics d = new DisplayMetrics();
@@ -101,15 +101,20 @@ final class PdfPages {
         if (what == PdfService.DRAW && !ahead) {
             for (Iterator<Job> i = jobs.iterator(); i.hasNext(); ) {
                 Job old = i.next();
-                if (old.what == PdfService.DRAW) { i.remove(); tell(old, STALE, 0, 0, null); }
+                if (old.what == PdfService.DRAW || old.what == PdfService.SIZE && old.page != page) { i.remove(); tell(old, STALE, 0, 0, null); }
             }
-            if (running != null && running.what == PdfService.DRAW && !hurry) {  // Often it is nearly done. A hanging one must not hold up the new one.
+            if (running != null && (running.what == PdfService.DRAW || running.what == PdfService.SIZE && running.page != page) && !hurry) {  // Often it is nearly done. A hanging one must not hold up the new one.
                 hurry = true;
                 if (asked) until = Math.min(until, SystemClock.uptimeMillis() + HURRY_MS);
             }
         }
         jobs.add(j);
         notifyAll();
+    }
+
+    /** Lets go of a question that still waits for its turn. No answer comes. One that is running goes on. */
+    synchronized void forget(Answer then) {
+        for (Iterator<Job> i = jobs.iterator(); i.hasNext(); ) if (i.next().then == then) i.remove();
     }
 
     /**
@@ -196,14 +201,21 @@ final class PdfPages {
             catch (IOException | RuntimeException x) { MainActivity.log("pdf", x); i = OPEN_TRIES; }  // No such file, or no process without rights.
             if (heard) {
                 count = head[1];
-                if (head[0] == OK && count > 0 && count <= MOST_PAGES) return OK;
+                int code = opened(head[0], count);
+                if (code == OK) return OK;
                 drop();
-                return refused = head[0] == LOCKED ? LOCKED : DAMAGED;
+                return refused = code;
             }
             boolean late = left() == 0;
             drop();
             if (late || i == OPEN_TRIES) return refused = late ? SLOW : DIED;
         }
+    }
+
+    /** What the answer of the service to OPEN means. */
+    static int opened(int status, int count) {
+        if (status == OK && count > 0) return count <= MOST_PAGES ? OK : BIG;
+        return status == LOCKED ? LOCKED : DAMAGED;
     }
 
     private long left() { return closed ? 0 : Math.max(0, until - SystemClock.uptimeMillis()); }

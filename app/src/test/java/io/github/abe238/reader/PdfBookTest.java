@@ -20,6 +20,7 @@ public class PdfBookTest {
         int open = PdfPages.OK, count = 12, w = 600, h = 800, size = PdfPages.OK, draw = PdfPages.OK;
         boolean slow, closed;
         final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+        final List<String> gone = Collections.synchronizedList(new ArrayList<>());
         final List<PdfPages.Answer> held = Collections.synchronizedList(new ArrayList<>());
         @Override public void open(PdfPages.Answer then) { then.got(open, open == PdfPages.OK ? count : 0, 0, null); }
         @Override public void size(int page, PdfPages.Answer then) { asked.add("size " + page); if (slow) held.add(then); else then.got(size, w, h, null); }
@@ -28,6 +29,7 @@ public class PdfBookTest {
             asked.add(page + " " + wide + "x" + high + " " + x + "," + y + " " + w + "x" + h + (ahead ? " ahead" : ""));
             if (slow) held.add(then); else then.got(draw, this.w, this.h, draw == PdfPages.OK ? new byte[w * h * 4] : null);
         }
+        @Override public void forget(PdfPages.Answer then) { gone.add(asked.get(held.indexOf(then))); }
         @Override public void close() { closed = true; }
     }
 
@@ -90,15 +92,16 @@ public class PdfBookTest {
     @Test public void aNewerPageLetsTheOlderOnesGo() throws Exception {
         open();
         fake.slow = true;
-        Future<Integer> first = ask("/pdf/7/1/60/80/0/0/60/80/0"), ahead = ask("/pdf/7/2/60/80/0/0/60/80/1"), size = ask("/pdf/7/4/size");
+        Future<Integer> first = ask("/pdf/7/1/60/80/0/0/60/80/0"), ahead = ask("/pdf/7/2/60/80/0/0/60/80/1"), size = ask("/pdf/7/3/size"), old = ask("/pdf/7/4/size");
         assertFalse("one drawn ahead takes nobody's place", first.isDone());
         Future<Integer> next = ask("/pdf/7/3/60/80/0/0/60/80/0");
         assertEquals(409, get(first));
         assertEquals(409, get(ahead));
+        assertEquals("the size of another page", 409, get(old));
         fake.held.get(0).got(PdfPages.OK, 600, 800, new byte[4]);  // Too late, and nobody hears it.
         assertFalse(size.isDone() || next.isDone());
         fake.held.get(2).got(PdfPages.OK, 600, 800, null);
-        fake.held.get(3).got(PdfPages.OK, 600, 800, new byte[60 * 80 * 4]);
+        fake.held.get(4).got(PdfPages.OK, 600, 800, new byte[60 * 80 * 4]);
         assertEquals(200, get(size));
         assertEquals(200, get(next));
     }
@@ -152,8 +155,41 @@ public class PdfBookTest {
         fake.slow = true;
         for (int i = 0; i < 4; i++) ask("/pdf/7/" + i + "/60/80/0/0/60/80/1");
         assertEquals(409, status("/pdf/7/5/60/80/0/0/60/80/1"));
-        ask("/pdf/7/5/size");
         ask("/pdf/7/5/60/80/0/0/60/80/0");
+    }
+
+    @Test public void oldSizesMakeRoomForNewOnes() throws Exception {
+        open();
+        fake.slow = true;
+        List<Future<Integer>> all = new ArrayList<>();
+        all.add(ask("/pdf/7/0/60/80/0/0/60/80/0"));  // It hangs.
+        for (int i = 1; i < 12; i++) {
+            all.add(ask("/pdf/7/" + i + "/size"));
+            int n = 0;
+            for (Future<Integer> f : all) if (!f.isDone()) n++;
+            for (int k = 1; k <= i - 3; k++) assertEquals("the size of page " + k, 409, get(all.get(k)));
+            if (i > 3) { n = 0; for (Future<Integer> f : all) if (!f.isDone()) n++; }
+            assertTrue(n + " wait", n <= 4);
+        }
+        assertEquals("[size 1, size 2, size 3, size 4, size 5, size 6, size 7, size 8]", fake.gone.toString());
+        assertFalse("what is being drawn goes on", all.get(0).isDone());
+        Future<Integer> now = ask("/pdf/7/11/60/80/0/0/60/80/0");
+        for (int i = 0; i < 11; i++) assertEquals(409, get(all.get(i)));
+        assertFalse("the size of the page that is wanted stays", all.get(11).isDone());
+        fake.held.get(11).got(PdfPages.OK, 600, 800, null);
+        fake.held.get(12).got(PdfPages.OK, 600, 800, new byte[60 * 80 * 4]);
+        assertEquals(200, get(all.get(11)));
+        assertEquals(200, get(now));
+    }
+
+    @Test public void aSizeTakesThePlaceOfWhatIsOnlyDrawnAhead() throws Exception {
+        open();
+        fake.slow = true;
+        List<Future<Integer>> all = new ArrayList<>();
+        for (int i = 0; i < 4; i++) all.add(ask("/pdf/7/" + i + "/60/80/0/0/60/80/1"));
+        Future<Integer> size = ask("/pdf/7/9/size");
+        assertEquals(409, get(all.get(1)));
+        assertFalse(all.get(0).isDone() || all.get(2).isDone() || all.get(3).isDone() || size.isDone());
     }
 
     @Test public void closingLetsEverybodyGo() throws Exception {
@@ -184,8 +220,8 @@ public class PdfBookTest {
     }
 
     @Test public void onlyOpeningDecidesAboutTheBook() {
-        int[] codes = { PdfPages.LOCKED, PdfPages.DAMAGED, PdfPages.SLOW, PdfPages.DIED, 99 };
-        String[] said = { Importer.LOCKED, Importer.DAMAGED, Importer.STOPPED, Importer.STOPPED, Importer.FAILED };
+        int[] codes = { PdfPages.LOCKED, PdfPages.DAMAGED, PdfPages.SLOW, PdfPages.DIED, PdfPages.BIG, 99 };
+        String[] said = { Importer.LOCKED, Importer.DAMAGED, Importer.STOPPED, Importer.STOPPED, Importer.TOO_BIG, Importer.FAILED };
         for (int i = 0; i < codes.length; i++) { fake.open = codes[i]; assertEquals(said[i], look().code); }
         fake.open = PdfPages.OK;
         for (int c : codes) {
@@ -196,6 +232,13 @@ public class PdfBookTest {
             assertEquals(Importer.OK, look().code);
             assertNull(look().pixels);
         }
+    }
+
+    @Test public void tooManyPagesIsTooBigAndNotDamaged() {
+        int[][] all = { { 1, PdfPages.OK }, { 10000, PdfPages.OK }, { 10001, PdfPages.BIG }, { Integer.MAX_VALUE, PdfPages.BIG }, { 0, PdfPages.DAMAGED }, { -1, PdfPages.DAMAGED } };
+        for (int[] c : all) assertEquals("" + c[0], c[1], PdfPages.opened(PdfService.OK, c[0]));
+        assertEquals(PdfPages.LOCKED, PdfPages.opened(PdfService.LOCKED, 0));
+        for (int code : new int[] { PdfService.DAMAGED, 77, -1 }) assertEquals(PdfPages.DAMAGED, PdfPages.opened(code, 10001));
     }
 
     @Test public void aCoverOfAnyShapeFits() {

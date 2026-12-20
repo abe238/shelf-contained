@@ -22,6 +22,7 @@ final class PdfBook {
         void open(PdfPages.Answer then);
         void size(int page, PdfPages.Answer then);
         void draw(int page, int wide, int high, int x, int y, int w, int h, boolean ahead, PdfPages.Answer then);
+        void forget(PdfPages.Answer then);
         void close();
     }
 
@@ -31,6 +32,7 @@ final class PdfBook {
             @Override public void open(PdfPages.Answer then) { p.open(then); }
             @Override public void size(int page, PdfPages.Answer then) { p.size(page, then); }
             @Override public void draw(int page, int wide, int high, int x, int y, int w, int h, boolean ahead, PdfPages.Answer then) { p.draw(page, wide, high, x, y, w, h, ahead, then); }
+            @Override public void forget(PdfPages.Answer then) { p.forget(then); }
             @Override public void close() { p.close(); }
         };
     }
@@ -42,7 +44,11 @@ final class PdfBook {
         int code = PdfPages.SLOW, a, b;
         byte[] rgba;
 
-        Question(int... draws) { this.draws = draws; }
+        final int page;
+        boolean ahead;  // A picture that nobody needs yet.
+
+        Question() { this(0, false); }
+        Question(int page, boolean ahead, int... draws) { this.page = page; this.ahead = ahead; this.draws = draws.length == 0 ? null : draws; }
 
         @Override public synchronized void got(int code, int a, int b, byte[] rgba) {
             if (done.getCount() == 0) return;
@@ -107,20 +113,23 @@ final class PdfBook {
 
     private Reply answer(boolean draws, int[] n) {
         if (n[1] >= count) return new Reply(400, null, null);
-        Question q = new Question(draws ? Arrays.copyOf(n, 8) : null);
+        Question q = draws ? new Question(n[1], n[8] == 1, Arrays.copyOf(n, 8)) : new Question(n[1], false);
         synchronized (this) {
             if (closed || n[8] == 1 && waiting.size() >= MOST_WAITING) return new Reply(409, null, null);
             // The first one waiting is the one being drawn. A page that only waits behind another is asked for again, because that ends the other.
             boolean drawn = draws && n[8] == 0 && !waiting.isEmpty() && Arrays.equals(waiting.get(0).draws, q.draws);
-            if (drawn) q = waiting.get(0);
-            if (!draws) pages.size(n[1], q);
-            else {
+            if (drawn) { q = waiting.get(0); q.ahead = false; }
+            if (!draws) {
+                // The newest size is the one that is wanted. Older ones, and then pictures drawn ahead, make room for it.
+                for (Question old; waiting.size() >= MOST_WAITING && (old = oldest()) != null; ) { waiting.remove(old); pages.forget(old); old.got(PdfPages.STALE, 0, 0, null); }
+                pages.size(n[1], q);
+            } else {
                 if (!drawn) try { pages.draw(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8] == 1, q); }
                 catch (IllegalArgumentException area) { return new Reply(400, null, null); }  // Not on the page, or more than the screen has.
                 // PdfPages lets a page that it is drawing go on for a moment. Whoever waits for it need not.
                 if (n[8] == 0) for (Iterator<Question> i = waiting.iterator(); i.hasNext(); ) {
                     Question old = i.next();
-                    if (old.draws != null && old != q) { i.remove(); old.got(PdfPages.STALE, 0, 0, null); }
+                    if (old != q && (old.draws != null || old.page != n[1])) { i.remove(); old.got(PdfPages.STALE, 0, 0, null); }
                 }
             }
             waiting.add(q);
@@ -136,11 +145,19 @@ final class PdfBook {
         }
     }
 
+    /** What is wanted least of all that wait, or null. Never the first, which PdfPages has begun with. */
+    private Question oldest() {
+        for (int i = 1; i < waiting.size(); i++) if (waiting.get(i).draws == null) return waiting.get(i);
+        for (int i = 1; i < waiting.size(); i++) if (waiting.get(i).ahead) return waiting.get(i);
+        return null;
+    }
+
     /** Why a PDF did not open, in the words of the page. */
     static String why(int code) {
         switch (code) {
             case PdfPages.LOCKED: return Importer.LOCKED;
             case PdfPages.DAMAGED: return Importer.DAMAGED;
+            case PdfPages.BIG: return Importer.TOO_BIG;
             case PdfPages.SLOW: case PdfPages.DIED: return Importer.STOPPED;
             default: return Importer.FAILED;
         }

@@ -193,7 +193,7 @@ public final class PdfTest extends Activity {
         Got g = open(p);
         say("a false count of 2000000000: " + g);
         if (g.code == 0) check("a page that is not there", shown(p, g.a + 5).code == PdfPages.DAMAGED, "");
-        else check("a false count", g.code == PdfPages.DAMAGED || g.code == PdfPages.DIED, g);
+        else check("a false count", g.code == PdfPages.DAMAGED || g.code == PdfPages.DIED || g.code == PdfPages.BIG, g);
         p.close();
     }
     private void one(String what, File f, int code) throws Exception {
@@ -408,6 +408,16 @@ public final class PdfTest extends Activity {
         Got now = end(start(q, 2, 600, 800, false));
         check("a hung page ahead lets the next one through", number(now) == 2 && now.ms < 4000 && end(ahead).code == PdfPages.STALE, now);
         q.close();
+        // Nor for the size of another page that hangs, and not for the sizes behind it. Its own size stays.
+        PdfPages r = new PdfPages(this, numbered(40), false);
+        open(r);
+        r.link().to = new Evil(6);
+        Got first = start(a -> r.size(3, a));
+        SystemClock.sleep(500);
+        Got second = start(a -> r.size(4, a)), own = start(a -> r.size(5, a));
+        Got wanted = end(start(r, 5, 600, 800, false));
+        check("a hung size lets the wanted page through", number(wanted) == 5 && wanted.ms < 4000 && end(first).code == PdfPages.STALE && end(second).code == PdfPages.STALE && end(own).code == PdfPages.OK, wanted);
+        r.close();
     }
 
     void nested() throws Exception {
