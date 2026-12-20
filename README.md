@@ -1,0 +1,154 @@
+<p align="center"><img src="docs/media/hero.png" alt="Shelf Contained: a digital fast, with books. Three tablets: a free book search, the library, and reading at night." width="100%"></p>
+
+<h1 align="center">Shelf Contained</h1>
+
+<p align="center"><b>A digital fast, with books.</b><br>
+Your old tablet wants a job. Give it one.</p>
+
+<p align="center">
+<a href="#install"><b>Install</b></a> ·
+<a href="#build-it-yourself-no-coding-needed"><b>Build it yourself</b></a> ·
+<a href="#the-20-e-reader"><b>The $20 e-reader</b></a> ·
+<a href="PRIVACY.md"><b>Privacy</b></a>
+</p>
+
+<p align="center">
+<img alt="Android 6.0+" src="https://img.shields.io/badge/Android-6.0%2B-0f6b62">
+<img alt="EPUB" src="https://img.shields.io/badge/reads-EPUB-d9ac78">
+<img alt="No account, ads or analytics" src="https://img.shields.io/badge/account%20%C2%B7%20ads%20%C2%B7%20analytics-none-1d2322">
+<img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-566361">
+</p>
+
+<p align="center"><img src="docs/media/tour.gif" alt="A tour: the shelf, free books from Project Gutenberg, a home book server, the Offline switch, and reading by day and night." width="720"></p>
+
+I found an old TV remote in a box. Turned out it was an Android tablet. Now it's my favorite e-reader.
+
+Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUBs, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
+
+No account. No ads. No feed trying to eat your evening. Just you and the book.
+
+Free, open source, and yours. Fork it, hack it, make it weirder.
+
+**Got a tablet in a drawer? Star the repo. ⭐** It takes one second, and it helps the next person with a dusty tablet find this.
+
+## The $20 e-reader
+
+It started as the remote of a Vizio TV (model XR6M10). The TV is long gone. The remote survived: a 6-inch Android tablet with a slow chip and 1.4 GB of memory, stuck on Android 6. It also had a USB port, which is all Claude Code needed.
+
+First came an e-reader for years of EPUBs. Then free libraries. Then my home book server. Then a link to Libby, for library-card loans. Same old remote the whole time.
+
+**Want one?** [Search eBay for XR6M10](https://www.ebay.com/sch/i.html?_nkw=vizio+xr6m10). On December 19, 2026, working ones started at about $20 plus shipping, or $28 delivered. Check thrift stores and [ShopGoodwill](https://shopgoodwill.com) too. Any Android 6+ tablet or phone gathering dust works just as well.
+
+Literacy matters. Go build one.
+
+## What it does
+
+| | |
+| --- | --- |
+| <img src="docs/screenshots/02-library.png" alt="The library" width="240"> | **Your shelf.** Covers, search, favorites and sorting. Open the book you were reading in one tap. |
+| <img src="docs/screenshots/34-free-books-icons.png" alt="Free books" width="240"> | **Free books, built in.** Search 75,000+ Project Gutenberg classics inside the app. Links to Standard Ebooks, Internet Archive, ManyBooks and Libby. |
+| <img src="docs/screenshots/23-books-on-a-server.png" alt="A home book server" width="240"> | **Your own book server.** Connect Calibre-Web or any OPDS catalog on your NAS at home, or on the web over https. Tap the arrow on a cover to download. |
+| <img src="docs/screenshots/09-reading.png" alt="Reading" width="240"> | **A page that feels like a page.** Typefaces, sizes, highlights, bookmarks and in-book search. |
+| <img src="docs/screenshots/12-reader-settings-night.png" alt="Night reading" width="240"> | **Night and warmth.** Dim the page and warm the colors to read late without waking the room. |
+| <img src="docs/screenshots/27-offline-on.png" alt="Offline" width="240"> | **One switch for offline.** The Offline button stops every connection. |
+
+Every screen is in [docs/screenshots](docs/screenshots).
+
+## Install
+
+Shelf Contained isn't in an app store. Pick your favorite way in.
+
+1. **Download the app.** On your tablet or phone, open [the latest release](https://github.com/abe238/shelf-contained/releases/latest) and tap `shelf-contained.apk`. Open the file. If Android asks, allow installs from your browser, then tap **Install**.
+2. **Get updates with [Obtainium](https://obtainium.imranr.dev).** Install Obtainium, then on your device open `obtainium://add/https://github.com/abe238/shelf-contained` (or add this repository's address in Obtainium by hand). Obtainium tells you when a new version is out.
+3. **Build it yourself**, below.
+
+[docs/INSTALL.md](docs/INSTALL.md) has every step, updates, and how to check the file.
+
+## Build it yourself (no coding needed)
+
+1. Install [Android Studio](https://developer.android.com/studio). It's free and brings everything else you need.
+2. On its welcome screen, choose **Get from Version Control**. Paste `https://github.com/abe238/shelf-contained` and press **Clone**. Wait while it downloads.
+3. On your tablet, turn on USB debugging (Settings → About → tap **Build number** seven times, then Developer options → **USB debugging**). Plug it in.
+4. Press the green **Run** ▶ button. The app installs and opens on your tablet.
+
+Comfortable in a terminal? See [Build from the command line](#build).
+
+## What it reads
+
+| Format | Works |
+| --- | --- |
+| EPUB without copy protection | Yes |
+| EPUB with copy protection | No |
+| PDF | No |
+| MOBI, AZW and other formats | No |
+
+## Adding a book
+
+- On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB files.
+- Use **Share** from another app, or **Open with** from a file manager.
+- Share the link of an EPUB from your browser: hold the link, tap **Share link**, and pick Shelf Contained. The app asks, downloads the book and opens it. This also helps on old Android versions, where the browser refuses many sites because it does not know their certificates.
+- A book you already have is not added twice. It moves to the front when the shelf is sorted by **Recent**.
+- If the shelf is empty, **Try a sample book** adds a short EPUB that comes with the app.
+
+## Book servers
+
+Keep the whole collection on a computer or NAS at home, and load only what fits. Open **Book servers**, tap **Add a book server**, and type its address, for example `http://192.168.1.20:8083/opds`. It works with Calibre-Web and other servers that speak OPDS 1.2.
+
+Which addresses work, and how logins are kept: [docs/BOOK-SERVERS.md](docs/BOOK-SERVERS.md).
+
+## Free books
+
+The **Free books** tab searches [Project Gutenberg](https://www.gutenberg.org/) from inside the app and downloads EPUB files from gutenberg.org. Below the search box are plain text links that open your browser: Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks and Libby (**Open Libby**).
+
+On a book's page on one of those sites, tap EPUB or EPUB3. Then open the download with Shelf Contained.
+
+## Backup
+
+Tap the **i** at the top of the library. **Save a backup** writes one file with your reading places, bookmarks, highlights, favorites and settings. **Restore a backup** adds what is in the file to what is on the device, and removes nothing. A place comes back when the same book file is on the shelf. The file does not hold books, book servers or logins, and it is not encrypted.
+
+## Offline
+
+The **Offline** button at the top turns every connection off. The app also connects only when you tap something that needs it. See [PRIVACY.md](PRIVACY.md) for exactly when and to whom.
+
+## Requirements
+
+- Android 6.0 (API 23) or newer.
+- Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
+
+Version 1.0.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet.
+
+## Build
+
+You need JDK 21 and the Android SDK (platform 36 and Build Tools 36.0.0). Set `ANDROID_HOME` or put the SDK path in `local.properties` (`sdk.dir=...`).
+
+```
+git clone https://github.com/abe238/shelf-contained.git
+cd shelf-contained
+./gradlew installDebug
+```
+
+That builds the app and installs it on the connected device. [docs/INSTALL.md](docs/INSTALL.md) has the steps for macOS, Linux, Windows and Android Studio.
+
+One command runs every check:
+
+```
+tools/check.sh
+```
+
+It needs Node 22, Python 3 and Google Chrome, which opens the page without a window. Set `CHROME` if yours is in an unusual place.
+
+A release build needs a signing key that is not in this repository. Set `SHELF_KEYSTORE`, `SHELF_KEYSTORE_PASSWORD`, `SHELF_KEY_ALIAS` and `SHELF_KEY_PASSWORD` in `~/.gradle/gradle.properties` or the environment. Without them, `assembleRelease` fails on purpose.
+
+Generated files and how to rebuild them:
+
+| File | Command |
+| --- | --- |
+| `app/src/main/assets/lib/hyphen.js` | `node tools/hyphen.mjs` |
+| `app/src/main/assets/sample.epub` | `tools/sample.sh` |
+| `app/src/main/assets/licenses.txt` | `tools/licenses.sh` |
+
+How the app is made, and why, is in [docs/CONTEXT.html](docs/CONTEXT.html). To help, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

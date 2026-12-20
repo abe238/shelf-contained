@@ -1,0 +1,109 @@
+package io.github.abe238.reader;
+
+import android.content.SharedPreferences;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** What the page may ask for, as window.Native. Called on a thread of the WebView, never on the main one. */
+final class Bridge {
+    private final MainActivity app;
+
+    Bridge(MainActivity app) { this.app = app; }
+
+    // ---- library
+
+    @JavascriptInterface public String library() {
+        try { return new JSONObject().put("books", MainActivity.shelf.page()).put("busy", MainActivity.adding.get() > 0).toString(); }
+        catch (Exception x) { MainActivity.log("library", x); return "{\"books\":[]}"; }
+    }
+
+    /** The page has drawn its first screen and can hear about new books. */
+    @JavascriptInterface public void drawn() { app.runOnUiThread(() -> app.pageReady()); }
+
+    @JavascriptInterface public void addBooks() { app.runOnUiThread(() -> app.pick()); }
+    @JavascriptInterface public void addSample() { app.addSample(); }
+    @JavascriptInterface public boolean removeBook(String id) { return Shelf.isId(id) && MainActivity.shelf.remove(id); }
+
+    // ---- the open book
+
+    @JavascriptInterface public String open(String id) {
+        if (!Shelf.isId(id) || MainActivity.shelf.get(id) == null) return "";
+        try {
+            Book e = app.openBook(id);
+            JSONArray spine = new JSONArray(), toc = new JSONArray();
+            for (Book.Item i : e.spine) spine.put(new JSONObject().put("p", i.path).put("n", i.size));
+            for (Book.Toc t : e.toc) toc.put(new JSONObject().put("t", t.title).put("p", t.path).put("f", t.frag).put("d", t.depth));
+            return new JSONObject().put("spine", spine).put("toc", toc).put("lang", e.lang).toString();
+        } catch (Throwable t) { MainActivity.log("open", t); app.closeBook(); return ""; }
+    }
+
+    @JavascriptInterface public void closeBook() { app.closeBook(); }
+
+    /** Looks through the whole book in the background, then calls onFound(token, results, parts that could not be read). */
+    @JavascriptInterface public void search(String query, int token) { app.search(query, token); }
+
+    // ---- settings and the screen
+
+    @JavascriptInterface public String load(String key) { return app.prefs.getString("s:" + key, ""); }
+    @JavascriptInterface public void store(String key, String value) {
+        app.prefs.edit().putString("s:" + key, value).apply();
+        app.checkSaved();
+        if (key.equals("night")) app.runOnUiThread(() -> app.paper());
+    }
+
+    // ---- backup. The answers come through onBackup.
+
+    /** Asks where to keep the file. Hears {chosen: true}, {saved: false} when nothing here can ask, or nothing when the person goes back. */
+    @JavascriptInterface public void saveBackup() { app.runOnUiThread(() -> app.saveBackup()); }
+
+    /** Writes to the chosen place. Hears {saved: true} or {saved: false}. The page makes the text only now, because Android may have ended the app while the person chose. */
+    @JavascriptInterface public void writeBackup(String text) { app.runOnUiThread(() -> app.writeBackup(text)); }
+
+    /** Asks for a file. After {picked: true, key} the page can read it once from /backup?key. */
+    @JavascriptInterface public void pickBackup() { app.runOnUiThread(() -> app.pickBackup()); }
+
+    /** The three stored texts of a restore, all or nothing. Waits until they are on the disk. */
+    @JavascriptInterface public boolean storeAll(String places, String favs, String settings) {
+        String[] keys = { "s:places", "s:favs", "s:settings" }, next = { places, favs, settings };
+        SharedPreferences.Editor e = app.prefs.edit(), undo = app.prefs.edit();
+        for (int i = 0; i < 3; i++) {
+            String old = app.prefs.getString(keys[i], null);
+            e.putString(keys[i], next[i]);
+            if (old == null) undo.remove(keys[i]); else undo.putString(keys[i], old);
+        }
+        if (e.commit()) return true;
+        // Android keeps the new values in memory even when the disk refused them, and a later write would save them after all.
+        undo.commit();
+        return false;
+    }
+
+    @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+    @JavascriptInterface public float room() { return app.room; }
+    /** Brightness 0.01 to 1, or below zero for the device's own setting. Warmth 0 to 1. */
+    @JavascriptInterface public void light(double bright, double warm) { app.runOnUiThread(() -> app.light(bright, warm)); }
+    @JavascriptInterface public void fullScreen() { app.runOnUiThread(() -> app.fullScreen()); }
+    @JavascriptInterface public void awake(boolean on) { app.runOnUiThread(() -> app.awake(on)); }
+
+    // ---- outside
+
+    /** Opens one of a few known addresses in the browser. False for any other name, or when there is no browser. */
+    @JavascriptInterface public boolean link(String name) { return app.link(name); }
+
+    /** Android before 7.1 does not know the certificates of many websites, so its browser refuses them. This app brings its own. */
+    @JavascriptInterface public boolean oldWeb() { return android.os.Build.VERSION.SDK_INT < 25; }
+
+    // ---- book servers. Each method returns at once, and the answers come through onNet(token, answer).
+
+    @JavascriptInterface public boolean offline() { return MainActivity.online.offline(); }
+    @JavascriptInterface public void setOffline(boolean on) { MainActivity.online.setOffline(on); }
+    @JavascriptInterface public String sources() { return MainActivity.online.sources(); }
+    @JavascriptInterface public boolean removeSource(String id) { return MainActivity.online.removeSource(id); }
+    @JavascriptInterface public void addSource(String address, String name, String user, String pass, String token) { MainActivity.online.addSource(address, name, user, pass, token); }
+    @JavascriptInterface public void browse(String source, String handle, String token) { MainActivity.online.browse(source, handle, token); }
+    @JavascriptInterface public void searchSource(String source, String words, String token) { MainActivity.online.searchSource(source, words, token); }
+    @JavascriptInterface public void get(String source, String handle, String token) { MainActivity.online.get(source, handle, token); }
+    @JavascriptInterface public void getLink(String address, String token) { MainActivity.online.getLink(address, token); }
+    @JavascriptInterface public void cancel(String token) { MainActivity.online.cancel(token); }
+}

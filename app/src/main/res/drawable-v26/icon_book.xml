@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The spine is a gap between the two halves, so it also shows in one color. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.8" android:scaleY="1.8" android:translateX="10.8" android:translateY="9.1">
+        <path android:fillColor="#f3f8f6" android:pathData="M23.300,16.510c-3.860,-2.620 -8.490,-2.990 -12.300,-2.510v19c3.810,-0.480 8.440,-0.110 12.300,2.510z" />
+        <path android:fillColor="#f3f8f6" android:pathData="M24.700,16.510c3.860,-2.620 8.490,-2.990 12.300,-2.510v19c-3.810,-0.480 -8.440,-0.110 -12.300,2.510z" />
+    </group>
+</vector>

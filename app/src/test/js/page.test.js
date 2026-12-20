@@ -1,0 +1,342 @@
+// Run: node app/src/test/js/page.test.js [folder for pictures]
+// Opens the real page in headless Chrome, with a stand-in for the Android side, and walks through the shelf, search, favorites and the reader.
+// Needs Google Chrome and Node 22 or later. Writes only to a temporary folder and the folder you name. Makes no sound and cannot reach the internet.
+const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const CHROME = process.env.CHROME || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
+const APP = path.join(__dirname, '../../main/assets'), SHOTS = process.argv[2];
+const TYPES = { html: 'text/html', js: 'application/javascript', css: 'text/css', woff2: 'font/woff2' };
+let failed = 0, done = 0;
+const is = (ok, what) => { done++; if (!ok) { failed++; console.error('FAIL ' + what); } };
+const same = (a, b, what) => is(JSON.stringify(a) === JSON.stringify(b), what + ': ' + JSON.stringify(a) + ' is not ' + JSON.stringify(b));
+
+// Stands in for Bridge.java. Storage is localStorage, so a reload is a restart of the app.
+function standIn() {
+  const bk = (n, title, author) => ({ id: (n * 4099).toString(16).padStart(4, '0') + '00000000000' + (n % 10), title, author, cover: false, size: 1e6, added: 1000 + n, origin: '' });
+  const T = window.T = { calls: [], servers: [], answer: r => onNet(T.last, r), bk, off: localStorage.off === '1',
+    books: JSON.parse(localStorage.books || 'null') || ['The Salt Road|Ines Calder', 'A Map of Quiet|Tom Arkwright', 'Café Lanterns|Žofie Novák', 'The Clockmaker of Wren|Ada Finch', 'Old Salt|Mira Quill', 'Северный ветер|Ольга Лунина', 'Basalt|Oskar Lind'].map((s, i) => bk(i + 1, ...s.split('|'))),
+    save() { localStorage.books = JSON.stringify(T.books); } };
+  const N = { version: () => '1.0.0', storeAll: (p, f, s) => { if (T.full) return false; localStorage['s:places'] = p; localStorage['s:favs'] = f; localStorage['s:settings'] = s; return true; }, load: k => localStorage['s:' + k] || '', store: (k, v) => { localStorage['s:' + k] = v; }, room: () => -1,
+    sources: () => JSON.stringify(T.servers), removeSource: i => { T.servers = T.servers.filter(x => x.id !== i); return true; },
+    addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => true, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
+    library: () => JSON.stringify({ books: T.books, busy: !!T.busy }), offline: () => T.off, setOffline: on => { T.off = on; localStorage.off = on ? '1' : ''; if (window.onNet) onNet('', { state: 'offline', on }); },
+    removeBook: id => { T.books = T.books.filter(b => b.id !== id); T.save(); return true; },
+    open: id => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
+  window.Native = new Proxy(N, { get: (t, k) => (...a) => { if (k !== 'load' && k !== 'store') T.calls.push([k, ...a]); return t[k] ? t[k](...a) : undefined; } });
+}
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'page-check-'));
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + dir, '--no-first-run', '--disable-gpu', '--mute-audio', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const quit = setTimeout(() => { console.error('FAIL took longer than 90 s'); chrome.kill(); process.exit(1); }, 90000);
+  try {
+    const port = await new Promise((ok, no) => { let t = ''; chrome.stderr.on('data', d => { t += d; const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(t); if (m) ok(m[1]); }); chrome.on('exit', () => no(new Error('Chrome closed: ' + t))); });
+    const tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page');
+    const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; });
+    let n = 0, broken = false, pic = false, bare = false, wrapped = false, backup = { code: 404, body: '' }; const waiting = {}, errors = [];
+    const cdp = (method, params = {}) => new Promise((ok, no) => { waiting[++n] = { ok, no }; ws.send(JSON.stringify({ id: n, method, params })); });
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.id) { const w = waiting[m.id]; delete waiting[m.id]; return m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
+      if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+      if (m.method === 'Runtime.consoleAPICalled') { const t = m.params.args.map(a => a.value || a.description).join(' '); if (/fail|error/i.test(t)) errors.push(t); }
+      if (m.method === 'Fetch.requestPaused') {
+        const u = new URL(m.params.request.url), f = path.join(APP, u.pathname.slice(5)); let code = 404, body = Buffer.alloc(0), type = 'text/plain';
+        if (u.pathname.startsWith('/app/') && fs.existsSync(f) && !(bare && f.endsWith('hyphen.js'))) { code = 200; body = fs.readFileSync(f); type = TYPES[f.split('.').pop()] || type; }
+        if (u.pathname === '/backup') { code = backup.code; body = Buffer.from(backup.body); }
+        if (u.pathname.endsWith('.svg')) { code = 200; type = 'image/svg+xml'; body = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1400"><rect width="400" height="1400" fill="#888"/></svg>'); }
+        else if (u.pathname.startsWith('/book/') && pic) { code = 200; const p = (i, n) => Array.from({ length: n }, (_, k) => `<p>Line ${i + k}. The tide came in slowly and the harbor lights answered one another across the water, and nobody on the quay spoke for a long while after that.</p>`).join(''); body = Buffer.from('<html><body>' + p(0, 12) + '<p><img src="pic.svg"/></p>' + p(100, 30) + '</body></html>'); }
+        else if (u.pathname.startsWith('/book/') && wrapped) { code = 200; type = 'text/html'; body = Buffer.from('<html><body><p>' + Array.from({ length: 900 }, (_, i) => 'line ' + i + ' of one long paragraph' + (i % 3 ? '' : '\n' + ' '.repeat(60))).join(' ') + '</p><table>\n <tr>\n <td>one</td>\n <td>two</td>\n </tr>\n</table></body></html>'); }
+        else if (u.pathname.startsWith('/book/') && !broken) { code = 200; body = Buffer.from('<html><body><h1>Part ' + u.pathname.slice(-6, -5) + '</h1>' + Array.from({ length: 40 }, (_, i) => `<p>Paragraph ${i}. The tide came in slowly and the harbor lights answered one another across long distances.</p>`).join('') + '</body></html>'); }
+        cdp('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: code, responseHeaders: [{ name: 'Content-Type', value: type }], body: body.toString('base64') }).catch(() => {});
+      }
+    };
+    const js = async s => { const r = await cdp('Runtime.evaluate', { expression: s, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(s + '\n' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
+    const nap = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (s, what) => { for (let i = 0; i < 100; i++) { if (await js(s)) return; await nap(30); } is(false, 'waited for ' + (what || s)); };
+    // A real click at the middle of the element, so something covering it makes the check fail.
+    const tap = async (s, button = 'left') => {
+      const p = await js(`(() => { const e = ${s}; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      if (!p) { is(false, 'nothing to tap: ' + s); return; }
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button, clickCount: 1 });
+      await nap(40);
+    };
+    const at = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await nap(250); };
+    const shot = async name => { if (!SHOTS) return; await js('document.fonts.ready.then(() => 1)'); await nap(200); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')); };
+    const size = async (width, height) => { await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }); await nap(250); };
+    const load = async () => { await cdp('Page.navigate', { url: 'https://reader.local/app/index.html' }); await until(`document.readyState === 'complete' && !!window.state`, 'the page'); };
+    const id = s => `document.getElementById('${s}')`, tile = t => `[...document.querySelectorAll('#grid .book, #found section:not([hidden]) .book')].find(b => b.getAttribute('aria-label').startsWith('${t}'))`;
+    const button = t => `[...document.querySelectorAll('#card button')].find(b => b.textContent === '${t}')`, tabOf = t => `document.querySelector('[data-tab=${t}]')`;
+    const titles = box => js(`[...document.querySelectorAll('${box} .book')].map(b => b.getAttribute('aria-label').split(',')[0])`);
+    const type = s => js(`${id('q')}.value = ${JSON.stringify(s)}; ${id('q')}.oninput()`);
+    const st = () => js('state()').then(JSON.parse);
+    const idle = () => until('!JSON.parse(state()).busy && JSON.parse(state()).chap >= 0', 'the book');
+
+    await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: '(' + standIn + ')()' });
+    await size(480, 768); await load();
+
+    // ---- order
+    same((await titles('#grid')).slice(0, 2), ['Basalt', 'Северный ветер'], 'the newest added comes first');
+    same(await js(`${id('tally')}.textContent`), '7 books', 'the count');
+    await tap(tile('A Map')); await idle(); is(await js('back()') === true, 'Back closes the book');
+    same(await titles('#grid').then(l => l[0]), 'A Map of Quiet', 'the last opened comes first');
+    is(await js(`T.calls.some(c => c[0] === 'closeBook')`), 'the app hears that the book is closed');
+    await js(`T.books.push(Object.assign(T.bk(8, 'Brand New', 'Yuna Hale'), { added: Date.now() + 5 })); T.save(); onAdded({ ok: [T.books[7].id], bad: [], show: true })`);
+    same((await titles('#grid')).slice(0, 2), ['Brand New', 'A Map of Quiet'], 'a book just added comes before one just opened');
+    await shot('shelf');
+    await tap(id('sort')); same(await titles('#grid').then(l => l[0]), 'A Map of Quiet', 'by title');
+    await tap(id('sort')); same(await titles('#grid').then(l => l.slice(0, 2)), ['The Clockmaker of Wren', 'The Salt Road'], 'by author');
+    await tap(id('sort'));
+
+    // ---- columns
+    for (const [w, want] of [[480, 3], [479, 3], [360, 2], [601, 3], [800, 5], [1280, 8]]) {
+      await size(w, 768); const tops = await js(`[...document.querySelectorAll('#grid .book')].map(b => Math.round(b.getBoundingClientRect().top))`);
+      same(tops.filter(t => t === tops[0]).length, Math.min(8, want), 'columns at ' + w);
+      is(await js(`${id('library')}.scrollWidth <= innerWidth`), 'nothing sticks out at ' + w);
+    }
+    await shot('shelf-1280'); await size(360, 640); await shot('shelf-360'); await size(480, 768);
+    same(await js(`document.querySelector('#grid .book').offsetWidth`), 134, 'a book is 134 wide at 480');
+
+    // ---- search
+    await tap(id('find')); await type('salt');
+    same(await titles('#found'), ['Old Salt', 'The Salt Road', 'Basalt'], 'words that start a word come first');
+    await type('basalt'); same(await titles('#found'), ['Basalt'], 'one match');
+    await type('cafe novak'); same(await titles('#found'), ['Café Lanterns'], 'accents do not matter');
+    await type('северный'); same(await titles('#found'), ['Северный ветер'], 'other scripts');
+    await type('zzz'); is((await js(`${id('found')}.innerText`)).includes('No matches.'), 'no matches'); await type('salt'); await shot('search');
+    is(!(await js(`T.calls.some(c => /browse|searchSource|get$/.test(c[0]))`)), 'the search never asks a server');
+    await js('back()'); is(await js(`${id('q')}.hidden`), 'Back closes the search');
+
+    // ---- favorites
+    await tap(id('heart')); await tap(tile('Old Salt')); await tap(tile('Basalt')); await tap(tile('Basalt')); await shot('picking'); await js('back()');
+    await tap(tabOf('favs')); same(await titles('#grid'), ['Old Salt'], 'one favorite, and one taken back');
+    await js(`Native.removeBook(T.books.find(b => b.title === 'Old Salt').id); onLibrary()`);
+    is((await js(`${id('grid')}.innerText`)).includes('Not on this device'), 'a favorite stays when its book is gone');
+    await tap(tile('Old Salt')); is(await js(`!${id('card')}.hidden`), 'it says how to get the book'); await js('back()'); is(await js(`${id('card')}.hidden`), 'Back closes the card');
+    await tap(id('find')); await type('old salt'); is((await js(`${id('found')}.innerText`)).includes('Favorites'), 'the search finds it too'); await js('back()');
+    await js(`T.books.push(T.bk(9, 'Old  Salt', 'Quill, Mira')); T.save(); onLibrary()`);
+    is((await js(`${id('grid')}.innerText`)).includes('New'), 'another copy of the same book counts as the favorite');
+    await load(); await tap(tabOf('favs')); same((await titles('#grid')).length, 1, 'favorites are kept after a restart');
+
+    // ---- removing
+    await tap(tabOf('here')); await tap(tile('Basalt'), 'right'); is((await js(`${id('card')}.innerText`)).includes('Remove “Basalt”'), 'holding a book asks first'); await shot('remove');
+    await tap(button('Keep')); is(!!(await js(`!!${tile('Basalt')}`)), 'kept'); await tap(tile('Basalt'), 'right'); await tap(button('Remove')); is(await js(`!${tile('Basalt')}`), 'removed');
+
+    const finger = async (s, ms, dy) => { const [x, y] = await js(`(() => { const r = ${s}.getBoundingClientRect(); return [r.left + 60, r.top + 60]; })()`); await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); if (dy) await cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] }); await nap(ms); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await nap(80); };
+    await js(`${id('library')}.scrollTop = 200`);
+    await finger(tile('Café'), 700); is((await js(`${id('card')}.innerText`)).includes('Remove “Café') && !(await st()).book, 'a finger that holds asks, and does not open'); await js('back()');
+    await finger(tile('Café'), 700, 40); is(await js(`${id('card')}.hidden`), 'a finger that scrolls does not ask');
+
+    // ---- files that are not taken, and a book opened from another app
+    await js(`onAdded({ ok: [], bad: [{ name: 'notes.txt', code: 'not_epub' }, { name: '', code: 'locked' }] })`);
+    is((await js(`${id('card')}.innerText`)).includes('“notes.txt” is not an EPUB book.'), 'says what was wrong'); await shot('bad'); await tap(button('Close'));
+    await js(`onAdded({ ok: [T.books[0].id], bad: [], show: true, open: true })`); await idle(); same((await st()).book, 'The Salt Road', 'an opened book opens');
+
+    // ---- the reader
+    const first = `(() => { const c = ${id('c')}.getBoundingClientRect(), v = ${id('view')}.getBoundingClientRect(); for (const p of document.querySelectorAll('#c p')) for (const r of p.getClientRects()) if (r.left >= 0 && r.left < innerWidth) return +/\\d+/.exec(p.textContent)[0]; })()`;
+    const shows = n => js(`[...document.querySelectorAll('#c p')].filter(p => p.textContent.replace(/\\u00ad/g, '').startsWith('Paragraph ${n}.')).some(p => [...p.getClientRects()].some(r => r.left >= 0 && r.left < innerWidth))`);
+    same(await js(`${id('c')}.offsetWidth`), 404, 'the text is 404 wide at 480'); await shot('reader');
+    for (let i = 0; i < 4; i++) await at(450, 400);
+    const here = await js(first); is((await st()).page === 4, 'four pages on'); is(here > 3, 'the place moved');
+    for (const [w, h] of [[1280, 800], [768, 480], [360, 640], [480, 768]]) {
+      await size(w, h); same(await js(`${id('c')}.offsetWidth`), Math.min(680, w - 76), 'text width at ' + w);
+      is(await shows(here), `the place is kept at ${w}x${h}`); if (w > 1000) await shot('reader-1280');
+      is(await js(`(() => { const r = [...document.querySelectorAll('#c p')].flatMap(p => [...p.getClientRects()]).filter(r => r.right > 0 && r.left < innerWidth); return r.every(r => r.left >= 0 && r.right <= innerWidth); })()`), 'one page at a time at ' + w);
+    }
+    same((await st()).page, 4, 'the same page after turning back');
+    await at(240, 400); is(await js(`!${id('sheet')}.hidden`), 'the middle shows the controls'); await shot('sheet');
+    await tap(`document.querySelector('[data-t=night]')`); await shot('night'); await tap(id('larger')); await nap(100); is(await shows(here), 'the place is kept in larger type');
+    await tap(`document.querySelector('[data-f=vollkorn]')`); await until(`JSON.parse(state()).font === 'vollkorn'`); is(await shows(here), 'the place is kept in another font');
+    await tap(id('mark')); is(await js(`${id('mark')}.className`) === 'on', 'bookmarked'); await tap(id('contents')); is((await js(`${id('list')}.innerText`)).includes('Bookmarks'), 'the bookmark is listed'); await js('back()'); await js('back()');
+    const left = await st(); await js('save()'); await load(); await tap(tile('The Salt Road')); await idle(); const again = await st();
+    same([again.chap, again.page, again.size, again.font], [left.chap, left.page, left.size, left.font], 'the place and the type after a restart'); await js('back()');
+    await size(800, 360); await tap(tile('The Salt Road')); await idle(); await at(400, 180); is(await js(`${id('sheet')}.getBoundingClientRect().top >= 0`), 'the controls fit a low screen'); await js('back()'); await js('back()'); await size(480, 768);
+
+    // ---- places do not count the hyphens the app adds, so they stay right when the hyphens change
+    await js(`localStorage.removeItem('s:places')`); await load(); await tap(tile('The Salt Road')); await idle(); for (let i = 0; i < 7; i++) await at(450, 400); await js('save()');
+    const kept = () => js(`JSON.parse(localStorage['s:places'])[T.books.find(b => b.title === 'The Salt Road').id]`), plain = `${id('c')}.textContent.replace(/\\u00ad/g, '')`;
+    const top = await js(`(() => { const v = ${id('view')}.getBoundingClientRect(), r = document.caretRangeFromPoint(v.left + 39, v.top + 8), w = document.createTreeWalker(${id('c')}, 4); w.currentNode = r.startContainer; let t = r.startContainer.data.slice(r.startOffset); while (t.length < 90 && w.nextNode()) t += w.currentNode.data; return t.replace(/\\u00ad/g, '').slice(0, 30); })()`);
+    is(await js(`/\\u00ad/.test(${id('c')}.textContent)`), 'the chapter has hyphens'); const o1 = (await kept()).o; is(o1 > 500, 'the place is deep in the chapter'); same(await js(`${plain}.substr(${o1}, 30)`), top, 'the stored place is the first text of the page');
+    await js(`${id('mark')}.onclick()`); const m1 = (await kept()).marks; same([m1.length, m1[0].o, m1[0].t.startsWith(top.trim())], [1, o1, true], 'a bookmark has the same place and text');
+    bare = true; await load(); await tap(tile('The Salt Road')); await idle(); is(!(await js(`/\\u00ad/.test(${id('c')}.textContent)`)), 'now without hyphens');
+    is(await js(`(() => { let n = ${o1}; const w = document.createTreeWalker(${id('c')}, 4); while (w.nextNode()) { if (w.currentNode.length > n) { const r = document.createRange(); r.setStart(w.currentNode, n); r.setEnd(w.currentNode, n + 1); const x = r.getBoundingClientRect(); return x.left >= 0 && x.right <= innerWidth; } n -= w.currentNode.length; } })()`), 'the same text is on the screen'); same(await js(`${id('mark')}.className`), 'on', 'and the bookmark still shows');
+    bare = false; await js('while (back()); 1'); await js(`(() => { const p = JSON.parse(localStorage['s:places']); for (const k in p) { p[k].s = 0; p[k].o = 9e6; } localStorage['s:places'] = JSON.stringify(p); })()`); await load(); await tap(tile('The Salt Road')); await idle(); const end = await st(); same(end.page, end.pages - 1, 'a place past the end opens the last page'); await js('while (back()); 1');
+
+    // ---- tabs for online.js, and Offline
+    await js(`window.asked = []; window.onOnlineTab = t => asked.push(t)`);
+    await tap(tabOf('servers')); same(await js('asked'), ['servers'], 'online.js draws its tab'); is(await js(`${id('local')}.hidden && !${id('servers')}.hidden`), 'only its section shows');
+    await js(`onAdded({ ok: [T.books[0].id], bad: [] })`); same(await js('Shelf.tab()'), 'servers', 'a download leaves the person where they are');
+    await tap(id('offline')); is(await js(`!${id('off')}.hidden && ${id('servers')}.hidden && ${id('offline')}.getAttribute('aria-pressed') === 'true'`), 'Offline closes the online tabs'); await shot('offline');
+    await tap(tabOf('free')); same(await js('asked'), ['servers'], 'nothing is asked while Offline is on');
+    await load(); is(await js('Native.offline() && ' + id('offline') + `.className === 'on'`), 'Offline is kept after a restart');
+    await js(`window.asked = []; window.onOnlineTab = t => asked.push(t)`); await tap(tabOf('free')); await tap(id('goonline')); same(await js('asked'), ['free'], 'turning it off shows the tab');
+    await js(`window.card1 = Shelf.card({ text: 'Where is it?', fields: [{ id: 'a', label: 'Address', value: 'x' }, { id: 'p', label: 'Password', type: 'password', hidden: true }], buttons: [{ label: 'Add', main: true, go: v => { window.got = v; card1.say('No'); return true; } }, { label: 'Not now' }] })`);
+    await tap(button('Add')); same(await js('got'), { a: 'x', p: '' }, 'the card gives its values'); is(await js(`!${id('card')}.hidden`), 'and stays when asked to'); await tap(button('Not now')); is(await js(`${id('card')}.hidden`), 'and closes');
+    same(await js(`['$','el','tile','cover','card','openBook','drawLibrary','get','put','books'].filter(k => typeof Shelf[k] !== 'function')`), [], 'window.Shelf');
+
+    // ---- book servers
+    await load(); await js(`T.calls = []`);
+    const net = () => js(`T.calls.filter(c => /^(addSource|browse|searchSource|get|cancel|removeSource|getLink)$/.test(c[0]))`), text = box => js(`${id(box)}.innerText`);
+    const press = (box, t) => `[...document.querySelectorAll('#${box} button')].find(b => b.textContent.includes('${t}'))`, answer = r => js(`T.answer(${JSON.stringify(r)})`).then(() => nap(40));
+    const entry = (kind, title, files, more) => Object.assign({ h: 'e' + title.length, kind, title, author: 'Nora Lind', note: '', files: files || [], got: '' }, more);
+    const feed = (title, entries, next, search) => ({ state: 'feed', title, search: !!search, next: next || '', entries });
+    await tap(tabOf('servers')); same(await net(), [], 'opening the tab does not connect'); await shot('servers-empty');
+    await tap(press('servers', 'Add a book server')); await tap(button('Add')); same(await net(), [], 'an empty address is not sent');
+    const field = (i, v) => js(`(() => { const e = document.querySelectorAll('#card input')[${i}]; e.value = ${JSON.stringify(v)}; e.oninput && e.oninput(); })()`), logins = () => js(`[2, 3].map(i => document.querySelectorAll('#card label')[i].hidden)`);
+    await field(0, 'https://books.example'); same(await logins(), [false, false], 'a web address offers the login'); await field(2, 'ann'); await field(3, 'pw');
+    await field(0, 'http://192.168.1.20:8083'); same(await logins(), [true, true], 'a home address does not'); await shot('server-add'); await tap(button('Add'));
+    same((await net())[0].slice(0, 5), ['addSource', 'http://192.168.1.20:8083', '', '', ''], 'a home address never gets the login that was typed');
+    await answer({ state: 'error', code: 'no_answer', message: 'The server did not answer.' }); is((await text('card')).includes('did not answer'), 'a problem is said on the card');
+    await tap(button('Add')); await js(`T.servers = [{ id: 's1', name: 'Home <b>shelf</b>', kind: 'home', address: 'http://192.168.1.20:8083/opds', login: false }]`); await answer({ state: 'source', source: { id: 's1', name: 'Home <b>shelf</b>' } });
+    is(await js(`${id('card')}.hidden`), 'the card closes'); is((await text('servers')).includes('Home <b>shelf</b>'), 'the server is listed, and its name is only text'); await shot('servers');
+    await js(`T.calls = []`); await tap(press('servers', 'Home')); same((await net())[0].slice(0, 3), ['browse', 's1', ''], 'a tap opens it'); await shot('servers-wait');
+    await answer(feed('Home', [entry('nav', 'Recently added'), entry('nav', 'Authors')], '', true)); await shot('server');
+    await js(`document.querySelector('#servers input').value = 'tide'`); await tap(press('servers', 'Recently added'));
+    const big = [{ h: 'f1', label: '', size: 2e6 }];
+    await answer(feed('Recently added', [entry('book', 'The Long Tide', big), entry('book', 'Old Maps', [{ h: 'f2', label: 'Small', size: 1e5 }, { h: 'f3', label: 'Large', size: 9e6 }]), entry('other', 'A Comic', [], { note: 'No EPUB' }), entry('book', 'The Salt Road', big, { author: 'Ines Calder', got: await js(`T.books.find(b => b.title === 'The Salt Road').id`) }), entry('book', 'A Map of Small Hours', big, { author: await js(`(T.books.find(b => b.title.startsWith('A Map')) || {}).author || 'x'`), title: await js(`(T.books.find(b => b.title.startsWith('A Map')) || { title: 'A Map' }).title`) })], 'n1')); await shot('server-books');
+    const on = (box, t) => `[...document.querySelectorAll('#${box} .book')].find(b => b.getAttribute('aria-label').startsWith('${t}'))`, says = (box, t) => js(`${on(box, t)}.querySelector('.s').textContent`);
+    const sign = (box, t) => `(p => p.className === 'cell' ? p.querySelector('.sign') : null)(${on(box, t)}.parentNode)`, signed = async (box, t) => js(`(n => n ? n.className + ': ' + n.getAttribute('aria-label') : '')(${sign(box, t)})`);
+    same(await signed('servers', 'The Long Tide'), 'sign get: Download The Long Tide', 'a book that is not here has the arrow'); same(await signed('servers', 'The Salt Road'), 'sign here: On this device, open The Salt Road', 'one that is here has the check'); same(await says('servers', 'The Salt Road'), 'On this device', 'and says so');
+    same(await signed('servers', 'A Comic'), '', 'one that cannot be read has no sign'); same((await signed('servers', 'A Map')).slice(0, 8), 'sign get', 'the same title alone does not count as having it'); same(await says('servers', 'A Map'), 'Same title here', 'but it is said');
+    const spot = e => js(`(() => { const r = ${e}.getBoundingClientRect(), c = ${e}.parentNode.querySelector('.cover').getBoundingClientRect(); return [r.width, r.height, Math.round(c.right - r.right), Math.round(c.bottom - r.bottom)]; })()`); same(await spot(sign('servers', 'The Long Tide')), [44, 44, 6, 6], 'the sign sits where the heart does');
+    await js(`T.calls = []`); await tap(sign('servers', 'Old Maps')); same((await net()).pop().slice(0, 3), ['get', 's1', 'f2'], 'the arrow gets the first file without asking'); await answer({ state: 'progress', done: 4e4, all: 1e5 });
+    same(await signed('servers', 'Old Maps'), 'sign coming: Downloading 40%, tap to cancel', 'the ring says how far it is'); same(await js(`${sign('servers', 'Old Maps')}.querySelector('.far').getAttribute('stroke-dasharray').split(' ')[0] | 0`), 25, 'and is drawn that far'); await shot('ring');
+    await tap(sign('servers', 'Old Maps')); same((await net()).pop()[0], 'cancel', 'a tap on the ring cancels'); await answer({ state: 'error', code: 'cancelled', message: 'Cancelled.' }); same((await signed('servers', 'Old Maps')).slice(0, 8), 'sign get', 'and the arrow is back'); same(await says('servers', 'Old Maps'), 'Tap to get', 'without a complaint');
+    await tap(press('servers', 'Show more')); same((await net()).pop().slice(0, 3), ['browse', 's1', 'n1'], 'the next page'); await answer(feed('', [entry('book', 'Winter Ferry', big, { id: 'w1' }), entry('book', 'Winter Ferry', big, { id: 'w2' })]));
+    same((await js(`document.querySelectorAll('#servers .book').length`)), 7, 'is added to the list');
+    const ferries = () => js(`[...document.querySelectorAll('#servers .sign')].slice(-2).map(n => n.className).join()`); await tap(`[...document.querySelectorAll('#servers .sign')].pop()`); await answer({ state: 'progress', done: 1e6, all: 2e6 });
+    same(await ferries(), 'sign get,sign coming', 'another edition with the same title does not show the ring'); await answer({ state: 'error', code: 'no_answer', message: 'Cut off.' });
+    same(await js(`[...document.querySelectorAll('#servers .book .s')].slice(-2).map(n => n.textContent).join()`), '1.9 MB,Failed, tap to retry', 'nor the failure'); is(!(await js(`!!${press('servers', 'Show more')}`)), 'and was the last');
+    await tap(on('servers', 'A Comic')); is((await text('card')).includes('No EPUB'), 'a book without an EPUB says so'); await js('back()');
+    await tap(on('servers', 'Old Maps')); await shot('choose'); await tap(button('Large, 8.6 MB')); same((await net()).pop().slice(0, 3), ['get', 's1', 'f3'], 'the file that was chosen');
+    await answer({ state: 'progress', done: 45e5, all: 9e6 }); is((await text('servers')).includes('Getting “Old Maps”, 50%'), 'progress'); await shot('getting');
+    await js(`T.calls = []`); await tap(on('servers', 'Winter Ferry')); same(await net(), [], 'one download at a time');
+    await js(`T.books.push(T.bk(9, 'Old Maps', 'Nora Lind')); T.save()`); await answer({ state: 'got', id: await js(`T.books.find(b => b.title === 'Old Maps').id`) }); same(await says('servers', 'Old Maps'), 'On this device', 'a book that arrived says so'); same((await signed('servers', 'Old Maps')).slice(0, 9), 'sign here', 'and has the check'); await shot('signs'); same(await js('Shelf.tab()'), 'servers', 'and the list stays');
+    await tap(on('servers', 'The Long Tide')); await answer({ state: 'error', code: 'no_answer', message: 'Cut off.' }); same(await says('servers', 'The Long Tide'), 'Failed, tap to retry', 'a download that failed can be tried again'); same((await signed('servers', 'The Long Tide')).slice(0, 8), 'sign get', 'with the arrow');
+    await tap(on('servers', 'The Long Tide')); await tap(press('servers', 'Cancel')); same((await net()).pop()[0], 'cancel', 'Cancel reaches the app'); await answer({ state: 'error', code: 'cancelled', message: 'Cancelled.' }); is(!(await text('servers')).includes('Getting'), 'and ends it');
+    await js(`T.calls = []`); await tap(on('servers', 'The Salt Road')); await idle(); same((await st()).book, 'The Salt Road', 'a book that is here opens'); same(await net(), [], 'without connecting'); await js('back()'); is((await text('servers')).includes('Winter Ferry'), 'and the list is still there');
+    is(await js('back()'), 'Back goes up'); same(await js(`document.querySelector('#servers input').value`), 'tide', 'and the typed words are kept');
+    await js(`document.querySelector('#servers form').onsubmit(new Event('x'))`); same((await net()).pop().slice(0, 3), ['searchSource', 's1', 'tide'], 'search'); const old = await js('T.last'); await js('back()');
+    same((await net()).pop().slice(0, 2), ['cancel', old], 'Back stops a list that is loading'); await js(`onNet('${old}', ${JSON.stringify(feed('Late', [entry('book', 'Late Book')]))})`); is(!(await text('servers')).includes('Late Book'), 'and its late answer is not shown');
+    await js('back()'); await tap(press('servers', 'Home')); is(await js('back()'), 'Back while the first list loads stays in the app'); is(!(await text('servers')).includes('Connecting'), 'and the wait is over'); await tap(press('servers', 'Remove')); await js(`T.servers = []`); await tap(button('Remove')); same((await net()).pop(), ['removeSource', 's1'], 'a server can be removed'); is((await text('servers')).startsWith('Get books from a server'), 'and is gone');
+
+    // ---- free books
+    await js(`T.calls = []`); await tap(tabOf('free')); same(await net(), [], 'opening the tab does not connect'); await shot('free');
+    for (const [t, n] of [['Project Gutenberg', 'gutenberg'], ['Standard Ebooks', 'standard'], ['Internet Archive', 'archive'], ['ManyBooks', 'manybooks'], ['Open Libby', 'libby'], ['Terms of use', 'gutenberg-terms']]) { await tap(press('free', t)); same(await js(`T.calls.filter(c => c[0] === 'link').pop()[1]`), n, t); }
+    await tap(press('free', 'Licenses')); await until(`!${id('card')}.hidden`); is((await text('card')).includes('SIL OPEN FONT LICENSE'), 'the licenses can be read'); await shot('licenses'); await js('back()');
+    await js(`document.querySelector('#free input').value = 'sea'; document.querySelector('#free form').onsubmit(new Event('x'))`); same((await net()).pop().slice(0, 3), ['searchSource', 'gutenberg', 'sea'], 'search Project Gutenberg');
+    await answer(feed('Books', [entry('book', 'The Sea Book', [], { h: 'g1' })], 'g2', true)); await shot('free-found'); await tap(on('free', 'The Sea Book')); same((await net()).pop().slice(0, 3), ['browse', 'gutenberg', 'g1'], 'the files of one book');
+    await answer(feed('The Sea Book', [entry('book', 'The Sea Book', [{ h: 'g3', label: 'No pictures', size: 2e5 }, { h: 'g4', label: 'With pictures', size: 5e6 }])])); await tap(button('No pictures, 195 KB')); same((await net()).pop().slice(0, 3), ['get', 'gutenberg', 'g3'], 'gets the one that was chosen'); await answer({ state: 'got', id: 'y' });
+    is(await js('back()'), 'Back from the results'); same(await js('back()'), false, 'Back from the first screen leaves the app');
+    // ---- a link from another app
+    await js('T.calls = []'); await js(`onLink('')`); is((await text('card')).includes('no link'), 'a share without a link'); await js('back()');
+    await tap(tabOf('here')); await tap(tile('The Salt Road')); await idle(); await js(`onLink('https://books.example/a.epub')`); same(await js('[Shelf.tab(), JSON.parse(state()).book]'), ['free', null], 'a link closes the open book'); same((await net()).pop().slice(0, 2), ['getLink', 'https://books.example/a.epub'], 'and is handed to the app');
+    await answer({ state: 'progress', done: 5, all: 10 }); is((await text('free')).includes('Getting the book, 50%'), 'its progress');
+    await js(`onLink('https://books.example/b.epub')`); is((await text('card')).includes('still coming'), 'a second link waits'); await js('back()');
+    await answer({ state: 'got', id: await js('T.books[0].id') }); await idle(); same((await st()).book, await js('T.books[0].title'), 'the book opens'); await js('back()');
+    await js(`onLink('https://books.example/page')`); await answer({ state: 'error', code: 'not_epub', message: 'x' }); is((await text('card')).includes('not an EPUB book'), 'a link to a page says what to do'); await shot('link-page'); await js('back()');
+    for (const [w, h] of [[360, 640], [480, 768], [1280, 800]]) { await size(w, h); for (const t of ['servers', 'free']) { await tap(tabOf(t)); is(await js(`${id('library')}.scrollWidth <= innerWidth`), t + ' fits at ' + w); await shot(t + '-' + w); } } await size(480, 768);
+
+    // ---- a page that is only a picture keeps its place in every layout
+    pic = true; await load(); await tap(tabOf('here')); await js(`localStorage.removeItem('s:places')`); await load(); await tap(tile(await js('T.books[0].title'))); await idle();
+    const seen = () => js(`(() => { const r = document.querySelector('#c img').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 0; })()`);
+    for (let i = 0; i < 12 && !await seen(); i++) await at(450, 400); is(await seen(), 'the picture page');
+    await js('back()'); await js(`document.querySelector('#now #go').click()`); await idle(); is(await seen(), 'kept after closing the book');
+    for (const [w, h] of [[768, 480], [480, 768], [1280, 800], [360, 640], [480, 768]]) { await size(w, h); await nap(150); is(await seen(), `the picture is kept at ${w}x${h}`); }
+    await js(`${id('mark')}.onclick()`); for (const b of ['larger', 'larger', 'smaller']) { await js(`${id(b)}.onclick()`); await nap(100); is(await seen(), 'kept in ' + b + ' type'); }
+    is(await js(`${id('mark')}.className`) === 'on', 'its bookmark still shows'); await js(`${id('mark')}.onclick()`); same(await js(`JSON.parse(localStorage['s:places'])[T.books[0].id].marks.length`), 0, 'and a tap removes it');
+    await js(`document.querySelector('[data-f=newsreader]').click()`); await nap(400); is(await seen(), 'kept in another font'); await at(450, 400); is(!(await seen()), 'and the next page is text'); await js('while (back()); 1'); pic = false;
+
+    // ---- a part that cannot be read must not finish the book
+    same(errors, [], 'no errors so far');
+    await tap(tabOf('here')); const first2 = await js('T.books[0].title'); await tap(tile(first2)); await idle(); await js('seek.value = 999; seek.onchange()'); await idle(); broken = true; await js('back()');
+    await js(`(() => { const p = JSON.parse(localStorage['s:places']); for (const k in p) { p[k].s = 1; p[k].done = false; p[k].p = .5; } localStorage['s:places'] = JSON.stringify(p); })()`); await load(); await tap(tile(first2)); await idle();
+    is((await text('c')).includes('could not be read'), 'a part that is missing says so'); await js('save()'); await js('back()'); is(!(await js(`${tile(first2)}.innerText`)).includes('Finished'), 'and the book is not finished'); broken = false; same(errors.splice(0), ['chapter failed Error: missing b.html'], 'and only that part failed');
+
+    // ---- stored values that are damaged never stop the app
+    broken = false; const keep1 = await js(`JSON.stringify(T.books[0].id)`).then(JSON.parse), okPlace = { s: 0, o: 0, k: -1, p: .4, n: 5, done: false, marks: [], hl: [] }, okFav = { id: keep1, title: 'Kept', author: 'K', t: 1 };
+    const half = { settings: { size: 22, font: 'x; color: red' }, places: { [keep1]: okPlace, nonsense: 1 }, favs: [okFav, { id: 5 }] }, kept1 = { settings: 'JSON.parse(state()).size === 22', places: `Shelf.status(T.books[0]) === '40%'`, favs: `Shelf.get('favs', []).length === 1` };
+    for (const k of ['settings', 'places', 'favs']) for (const text of ['true', k === 'favs' ? '{}' : '[]', '{"a":', JSON.stringify(half[k])]) {
+      await js(`for (const x of ['settings', 'places', 'favs']) { localStorage.removeItem('s:' + x); localStorage.removeItem('s:bad-' + x); } localStorage['s:${k}'] = ${JSON.stringify(text)}`); await load();
+      is(await js(`document.querySelectorAll('#grid .book').length === T.books.length`), `the shelf draws with ${k} ${text.slice(0, 9)}`); same(await js(`localStorage['s:bad-${k}']`), text, 'the raw text is kept');
+      if (text.length > 9) is(await js(kept1[k]), 'and the good part of ' + k + ' is used');
+      await tap(`document.querySelector('#grid .book')`); await idle(); is(!!(await st()).book, 'a book opens'); await js('while (back()); 1');
+    }
+    await js(`localStorage['s:places'] = '7'`); await load(); await js(`localStorage['s:places'] = '8'`); await load(); same(await js(`localStorage['s:bad-places']`), '7', 'only the first damaged text is kept');
+
+    // ---- the screen stays on
+    const stays = () => js(`(T.calls.filter(c => c[0] === 'awake').pop() || [])[1]`);
+    await js(`for (const x of ['settings', 'places', 'favs']) { localStorage.removeItem('s:' + x); localStorage.removeItem('s:bad-' + x); }`); await load(); await js('window.idleMs = 200'); await tap(`document.querySelector('#grid .book')`); await idle(); await nap(400); same(await stays(), false, 'a book nobody touches lets the screen go off');
+    await js('window.idleMs = 0'); await at(450, 400); same(await stays(), true, 'a touch keeps it on again'); await js('while (back()); 1'); same(await stays(), false, 'closing the book ends it');
+    await js(`onLink('https://books.example/c.epub')`); same(await stays(), true, 'a book that is coming keeps it on'); await tap(tabOf('here')); await tap(`document.querySelector('#grid .book')`); await idle(); await answer({ state: 'error', code: 'reading', message: 'x' }); same(await stays(), true, 'reading still keeps it on'); await js('while (back()); 1'); same(await stays(), false, 'and then nothing does');
+    await js(`onLink('https://books.example/c.epub')`); await answer({ state: 'error', code: 'no_answer', message: 'Cut off.' }); same(await stays(), false, 'nor after a link that failed'); await js('back()');
+
+    // ---- editions, and what a screen reader hears
+    await tap(tabOf('free')); await js(`document.querySelector('#free input').value = 'alice'; document.querySelector('#free form').onsubmit(new Event('x'))`); await answer(feed('Books', [entry('book', 'Alice', [], { id: 'x', num: '11' }), entry('book', 'Looking', [], { id: 'y', num: '12' }), entry('book', 'Nobody', [], { id: 'z', num: '' })], 'g2', true));
+    same(await says('free', 'Alice'), 'Tap to get', 'one edition has no number'); await tap(press('free', 'Show more')); await answer(feed('', [entry('book', 'Alice', [{ h: 'a2', label: '', size: 4e6 }], { id: 'w', num: '28885' }), entry('book', 'Nobody', [], { id: 'v', num: '' })]));
+    same(await js(`[...document.querySelectorAll('#free .book')].map(b => b.getAttribute('aria-label'))`), ['Alice, Nora Lind, No. 11, Tap to get', 'Looking, Nora Lind, Tap to get', 'Nobody, Nora Lind, Tap to get', 'Alice, Nora Lind, No. 28885, 3.8 MB', 'Nobody, Nora Lind, Tap to get'], 'two editions have theirs'); await shot('editions');
+    await js(`window.heard = []; new MutationObserver(() => heard.push(${id('said')}.textContent)).observe(${id('said')}, { childList: true })`); await tap(`[...document.querySelectorAll('#free .sign')][3]`);
+    for (let i = 0; i <= 100; i += 4) await js(`T.answer({ state: 'progress', done: ${i}, all: 100 })`); await answer({ state: 'got', id: 'q' });
+    same(await js(`heard.filter(Boolean)`), ['Getting \u201cAlice\u201d\u2026', 'Getting \u201cAlice\u201d, 28%', 'Getting \u201cAlice\u201d, 52%', 'Getting \u201cAlice\u201d, 76%', '\u201cAlice\u201d is on this device. You can read it offline.'], 'progress is heard five times'); await js('back()');
+    const nameless = () => js(`[...document.querySelectorAll('button,input')].filter(e => e.offsetParent && !(e.getAttribute('aria-label') || e.textContent.trim() || (e.closest('label') && e.closest('label').textContent.trim()))).map(e => e.outerHTML)`);
+    for (const t of ['favs', 'servers', 'free', 'here']) { await tap(tabOf(t)); same(await nameless(), [], 'everything has a name in ' + t); same(await js(`[...document.querySelectorAll('#tabs [aria-pressed=true]')].map(b => b.dataset.tab).join()`), t, 'the open tab is marked'); is(!/tablet/i.test(await js(`document.body.innerText + [...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label')).join()`)), 'nothing says tablet in ' + t); }
+    await tap(tabOf('servers')); await tap(press('servers', 'Add a book server')); same(await nameless(), [], 'and in a card'); same(await js(`[${id('card')}.getAttribute('aria-modal'), document.activeElement.tagName]`), ['true', 'INPUT'], 'a card takes the focus'); await tap(button('Not now')); is(await js(`document.activeElement.textContent === 'Add a book server'`), 'and gives it back');
+    await js('document.activeElement.blur()'); await js(`onLink('')`); await js('back()'); is(await js('document.activeElement === document.body'), 'a card that came by itself leaves it at the page');
+    await tap(tabOf('here')); await tap(`document.querySelector('#grid .book')`); await idle(); await at(240, 400); same(await nameless(), [], 'and in the reader'); const p0 = (await st()).page; await tap(id('next')); await nap(250); same((await st()).page, p0 + 1, 'Next page'); await tap(id('prev')); await nap(250); same((await st()).page, p0, 'Previous page');
+    await js(`seek.value = 0; seek.onchange()`); await idle(); await tap(id('prev')); await idle(); same([(await st()).chap, (await st()).page], [0, 0], 'nothing comes before the first page'); await js(`(async () => { const s = () => JSON.parse(state()); while (s().page < s().pages - 1) next.click(); })()`); await tap(id('next')); await idle(); same([(await st()).chap, (await st()).page], [1, 0], 'and the next chapter after the last'); await shot('sheet-buttons'); await js('while (back()); 1');
+
+    // ---- About, and the backup
+    await js('T.calls = []'); await tap(id('info')); same(await text('version'), 'Version 1.0.0', 'the version'); same(await nameless(), [], 'names in About'); await shot('about');
+    await tap(id('source')); same(await js(`T.calls.filter(c => c[0] === 'link').pop()`), ['link', 'source'], 'the source code'); await tap(id('licenses')); await until(`!${id('card')}.hidden`); is((await text('card')).includes('SIL OPEN FONT LICENSE'), 'the licenses'); await js('back()'); is(await js(`!${id('about')}.hidden && back() && ${id('about')}.hidden`), 'Back closes About');
+    await js(`(() => { const b = T.books[0]; b.origin = 'https://books.example/o'; T.servers = [{ id: 's9', name: 'Secret', kind: 'web', address: 'https://books.example' }]; T.save(); })()`); await js(`localStorage['s:favs'] = JSON.stringify([${JSON.stringify(okFav)}])`); await load(); await tap(`document.querySelector('#grid .book')`); await idle(); await at(450, 400); await js('while (back()); 1');
+    const stored = () => js(`['places', 'favs', 'settings'].map(k => localStorage['s:' + k] || '')`), before = await stored(); await tap(id('info')); await tap(id('keep')); is((await text('card')).includes('not encrypted'), 'it says what a backup is'); await shot('backup-save'); await tap(button('Not now')); is(!(await js(`T.calls.some(c => c[0] === 'saveBackup')`)), 'Not now saves nothing');
+    await tap(id('keep')); await tap(button('Save a backup')); is(await js(`T.calls.some(c => c[0] === 'saveBackup') && !T.calls.some(c => c[0] === 'writeBackup')`), 'first the place, then the text'); await js('onBackup({ chosen: true })'); const file = await js(`T.calls.filter(c => c[0] === 'writeBackup').pop()[1]`), inside = JSON.parse(file); is(Object.keys(inside.places).length === 1 && inside.favs.length === 1 && inside.books.length > 0, 'the file has the reading data'); is(!/books\.example|Secret|origin/.test(file), 'and no server'); same(await stored(), before, 'saving changes nothing here');
+    await js(`onBackup({ saved: true })`); same((await text('card')).split('\n')[0], 'The backup is saved.', 'saved'); await js(`onBackup({ saved: false })`); is((await text('card')).includes('could not be saved'), 'not saved'); await js('back()');
+    const give = async (code, body) => { backup = { code, body }; await js(`onBackup({ picked: true, key: 7 })`); await until(`!${id('card')}.hidden`); await nap(60); };
+    for (const [code, body, want] of [[200, 'hello', 'is not a Shelf Contained backup'], [200, file.replace('"version":1', '"version":2'), 'newer version'], [413, '', 'too large'], [404, '', 'could not be restored']]) { await give(code, body); is((await text('card')).includes(want), 'refused: ' + want); await js('back()'); }
+    is(!(await js(`T.calls.some(c => c[0] === 'storeAll')`)), 'a refused file stores nothing'); same(await stored(), before, 'and changes nothing');
+    inside.made = new Date(2026, 11, 19, 12).getTime(); inside.places['00000000000000aa'] = okPlace; inside.favs.push({ id: 'net New one\nSomeone', title: 'New one', author: 'Someone', t: 3 }); const both = JSON.stringify(inside);
+    await js('T.full = true'); await give(200, both); is((await text('card')).startsWith('Backup from 19 Dec 2026: 2 books with places, 0 bookmarks, 0 highlights, 2 favorites.'), 'what is in it'); await shot('backup-restore'); await tap(button('Restore')); is((await text('card')).includes('Nothing was changed'), 'no room'); same(await stored(), before, 'and truly nothing'); await js('back()'); await js('T.full = false');
+    await give(200, both); await tap(button('Restore')); same((await text('card')).split('\n')[0], 'Restored: 1 place, 0 bookmarks, 0 highlights and 1 favorite were added.', 'restored'); is(await js(`'00000000000000aa' in JSON.parse(localStorage['s:places'])`), 'the place is stored'); await js('while (back()); 1'); await tap(tabOf('favs')); is((await titles('#grid')).includes('New one'), 'the favorite shows at once');
+    await give(200, both); await tap(button('Restore')); is((await text('card')).includes('already here'), 'a second time adds nothing'); await js('while (back()); 1'); await tap(tabOf('here')); await js('T.servers = []');
+
+    // ---- nothing is lost at the edges
+    const A1 = await js('T.books[0].id'), putPlace = more => js(`(() => { const p = JSON.parse(localStorage['s:places'] || '{}'); p['${A1}'] = Object.assign({ s: 0, o: 0, k: -1, p: 0, n: 9e12, done: false, marks: [], hl: [] }, ${JSON.stringify(more)}); localStorage['s:places'] = JSON.stringify(p); })()`), mine = () => js(`JSON.parse(localStorage['s:places'])['${A1}']`), openA = async () => { await load(); await js(`Shelf.openBook(T.books[0])`); await idle(); };
+    await putPlace({ marks: Array.from({ length: 500 }, (_, i) => ({ s: 1, o: i, k: -1, p: .9, t: 'm' + i })) }); await openA(); await js(`${id('mark')}.onclick()`); is((await text('card')).includes('500 bookmarks, and that is the most'), 'a full book says so'); same((await mine()).marks.length, 500, 'and loses none'); await js('while (back()); 1');
+    await putPlace({ marks: [{ s: 99, o: 3, k: -1, p: .5, t: 'Elsewhere' }] }); await openA(); await js(`${id('contents')}.onclick()`); await tap(`[...document.querySelectorAll('#list button')].find(b => b.textContent.startsWith('Elsewhere'))`); is((await text('card')).includes('not in this copy'), 'a bookmark in a part that is not here'); await js('back()'); same((await st()).busy, false, 'the book still turns'); await js('while (back()); 1');
+    await putPlace({}); await openA(); await js(`(() => { const s = () => JSON.parse(state()); while (s().page < s().pages - 1) next.click(); next.click(); ${id('home')}.click(); })()`); is((await mine()).o > 0 || (await mine()).s > 0, 'leaving in the middle of a chapter change keeps the last page'); await idle().catch(() => 0);
+    await js(`onBackup({ picked: true, key: 8 }); onBackup({ picked: false, key: 9 })`); await nap(200); is((await text('card')).includes('could not be restored'), 'only the file chosen last counts'); await js('while (back()); 1');
+
+    wrapped = true; await putPlace({}); await openA(); const spots = [], many = (await st()).pages; is(many > 4, 'one paragraph over many pages');
+    for (let i = 1; i < many; i++) { await js('next.click(); save()'); spots.push([i, (await mine()).o]); }
+    const shown = []; for (const [i, o] of spots) { await js('while (back()); 1'); await putPlace({ o }); await openA(); shown.push((await st()).page); } same(shown, spots.map(s => s[0]), 'every page is found again in a paragraph with line breaks');
+    is(spots.every((s, i) => !i || s[1] > spots[i - 1][1]), 'the places go forward');
+    await js('while (back()); 1'); await putPlace({ hl: [{ s: 0, a: 10, b: 9e5, p: 0, t: 'all' }] }); await openA(); is(await js(`!!${id('c')}.querySelector('td mark.hl') && !${id('c')}.querySelector('tr > mark, table > mark, tbody > mark')`), 'a highlight over a table stays in its cells'); wrapped = false; await js('while (back()); 1');
+
+    // ---- keys
+    const press2 = async (key, code, shift) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers: shift ? 8 : 0, text: type === 'keyDown' && code === 13 ? '\r' : undefined }); await nap(120); };
+    await putPlace({}); await openA(); await press2('ArrowRight', 39); same((await st()).page, 1, 'an arrow key turns the page'); await press2('PageUp', 33); same((await st()).page, 0, 'and back'); await press2('Enter', 13); same(await js(`[${id('top')}.hidden, document.activeElement.id]`), [false, 'home'], 'Enter shows the bars'); is(await js(`getComputedStyle(document.activeElement).outlineStyle !== 'none'`), 'and the focus can be seen'); await press2('Enter', 13); is(await js(`${id('reader')}.hidden`), 'Enter on the arrow closes the book');
+    await tap(tabOf('servers')); await tap(press('servers', 'Add a book server')); for (let i = 0; i < 9; i++) { await press2('Tab', 9); is(await js(`${id('card')}.contains(document.activeElement)`), 'Tab stays in the question'); } await press2('Tab', 9, true); is(await js(`${id('card')}.contains(document.activeElement)`), 'also backward');
+    await at(20, 740); is(await js(`!${id('card')}.hidden`), 'a tap beside a form keeps it'); await js('back()'); await tap(tabOf('here')); await js(`Shelf.card({ text: 'x' })`); await at(20, 740); is(await js(`${id('card')}.hidden && ${id('veil')}.hidden`), 'a tap beside a plain question closes it');
+    await js(`window.heard = []; new MutationObserver(() => heard.push(${id('said')}.textContent)).observe(${id('said')}, { childList: true })`); await tap(tabOf('free')); await js(`document.querySelector('#free input').value = 'zz'; document.querySelector('#free form').onsubmit(new Event('x'))`); await answer(feed('Books', [entry('book', 'Far', [{ h: 'f1', label: '', size: 4e6 }], { id: 'f' })], 'g9')); await tap(`document.querySelector('#free .sign')`); await tap(tabOf('here')); await answer({ state: 'error', code: 'no_answer', message: 'The server stopped answering.' }); same(await js('heard.pop()'), 'The server stopped answering.', 'a failed download is heard on another tab'); await js('back()'); await tap(tabOf('free')); await js('while (back()); 1'); await tap(tabOf('here'));
+
+    // ---- small and wide screens
+    for (const [w, h] of [[320, 568], [640, 360], [1280, 800]]) {
+      await size(w, h); const whole = async (sel, what) => same(await js(`[...document.querySelectorAll('${sel}')].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.left < -.5 || r.right > innerWidth + .5 || e.scrollWidth > e.clientWidth + 1; }).map(e => (e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 20))`), [], `${what} fits at ${w}x${h}`);
+      for (const t of ['favs', 'servers', 'free', 'here']) { await tap(tabOf(t)); await whole('#library,.bar button,.bar h1,#tabs,#tabs button,.sub button,#now .side,.all,.rows button,.seek button', t); await shot(`fit-${t}-${w}`); }
+      is(await js(`(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#library h1')); return r.getBoundingClientRect().right + 4; })() <= ${id('offline')}.getBoundingClientRect().left`), 'the title is clear of Offline at ' + w); await tap(tabOf('free')); is((await text('free')).includes('tap EPUB or EPUB3'), 'it says what to tap on a website'); await js(`document.querySelector('#free .hint').scrollIntoView()`); await shot('hint-' + w); await tap(tabOf('here'));
+      await tap(id('heart')); await whole('.bar button,.bar h1', 'picking'); await tap(id('heart')); await tap(id('info')); await whole('#about,.bar button,#about button', 'About'); is(await js(`${id('closeabout')}.getBoundingClientRect().top >= 0`), 'About can be closed'); await shot('fit-about-' + w); await js('back()');
+      await tap(tabOf('servers')); await tap(press('servers', 'Add a book server')); await whole('#card,#card input,#card button', 'a card'); is(await js(`${id('card')}.getBoundingClientRect().bottom <= innerHeight`), 'a card stays on the screen'); await shot('fit-card-' + w); await js('back()');
+      await tap(tabOf('here')); await tap(`document.querySelector('#grid .book')`); await idle(); await at(w / 2, h / 2); await whole('#top,#top button,#sheet,#sheet button,#sheet input', 'the reader'); is(await js(`${id('sheet')}.getBoundingClientRect().top >= ${id('top')}.getBoundingClientRect().bottom - 1`), 'the two bars do not overlap'); await shot('fit-reader-' + w); await js('while (back()); 1');
+    } await size(480, 768);
+
+    // ---- an empty shelf
+    await js(`T.books = []; T.save(); localStorage.removeItem('s:places')`); await load(); await tap(tabOf('here')).catch(() => {});
+    is((await js(`${id('empty')}.innerText`)).startsWith('Your library is empty'), 'the empty shelf'); await shot('empty');
+    await tap(id('addbig')); await tap(id('sample')); same(await js(`T.calls.filter(c => /^add/.test(c[0])).map(c => c[0])`), ['addBooks', 'addSample'], 'its buttons'); await tap(id('findfree')); same(await js('Shelf.tab()'), 'free', 'find free books');
+    same(errors, [], 'no errors on the page');
+  } catch (e) { failed++; console.error('FAIL ' + e.stack); }
+  clearTimeout(quit); chrome.kill(); await new Promise(r => { chrome.on('exit', r); setTimeout(r, 3000); });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  console.log(`${done} checks, ${failed} failed`); process.exit(failed ? 1 : 0);
+})();

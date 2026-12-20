@@ -1,0 +1,14 @@
+Shelf Contained
+Copyright 2026 The Shelf Contained authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes work from other projects under their own terms:
+
+- Four typefaces (Figtree, Literata, Newsreader, Vollkorn), each under the
+  SIL Open Font License, Version 1.1. Their full license texts are in the
+  licenses/ folder of the source, and their notices are in THIRD_PARTY_LICENSES.md.
+- US English hyphenation patterns (hyph-en-us.tex) by Gerard D.C. Kuiken,
+  with the original patterns from Donald E. Knuth's hyphen.tex, published by the
+  hyphenation project. The notice is in THIRD_PARTY_LICENSES.md
+  and at the top of app/src/main/assets/lib/hyphen.js.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same picture as drawable/icon.xml, in layers, so that newer launchers can cut it to their own shape or give it one color. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon" />
+    <foreground android:drawable="@drawable/icon_book" />
+    <monochrome android:drawable="@drawable/icon_book" />
+</adaptive-icon>

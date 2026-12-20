@@ -1,0 +1,59 @@
+plugins { id 'com.android.application' }
+
+// The release key lives outside this project. Set these four in ~/.gradle/gradle.properties or the environment.
+def secret = { String name -> (findProperty(name) ?: System.getenv(name)) as String }
+def keyNames = ['SHELF_KEYSTORE', 'SHELF_KEYSTORE_PASSWORD', 'SHELF_KEY_ALIAS', 'SHELF_KEY_PASSWORD']
+def haveKey = keyNames.every { secret(it) }
+
+android {
+    namespace = 'io.github.abe238.reader'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+    defaultConfig {
+        applicationId = 'io.github.abe238.reader'
+        minSdk = 23
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0.0'
+    }
+    enableKotlin = false  // Otherwise the build tools add the Kotlin library to the app, and nothing here uses it.
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    signingConfigs {
+        if (haveKey) release {
+            storeFile = file(secret('SHELF_KEYSTORE'))
+            storePassword = secret('SHELF_KEYSTORE_PASSWORD')
+            keyAlias = secret('SHELF_KEY_ALIAS')
+            keyPassword = secret('SHELF_KEY_PASSWORD')
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+    buildTypes {
+        release { if (haveKey) signingConfig = signingConfigs.release }
+    }
+}
+
+// A release without the key stops here, so an unsigned or wrongly signed file is never mistaken for a release.
+def needKey = tasks.register('needReleaseKey') {
+    def ok = haveKey
+    def names = keyNames.join(', ')
+    doLast { if (!ok) throw new GradleException('No release key. Set ' + names + '.') }
+}
+tasks.matching { it.name in ['packageRelease', 'bundleRelease', 'assembleRelease'] }.configureEach { dependsOn needKey }
+
+// The app promises to ship without code of others.
+def noLibraries = tasks.register('noRuntimeLibraries') {
+    def found = configurations.named('releaseRuntimeClasspath').flatMap { it.incoming.resolutionResult.rootComponent }.map { it.dependencies.collect { d -> d.requested.displayName } }
+    doLast { if (found.get()) throw new GradleException('Libraries in the app: ' + found.get()) }
+}
+tasks.matching { it.name in ['packageDebug', 'packageRelease', 'bundleRelease'] }.configureEach { dependsOn noLibraries }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

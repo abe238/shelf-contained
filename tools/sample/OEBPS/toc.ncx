@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head>
+    <meta name="dtb:uid" content="urn:uuid:6f0c2d4e-3b7a-4c58-9a1e-5d2b8e7f4a13"/>
+    <meta name="dtb:depth" content="1"/>
+    <meta name="dtb:totalPageCount" content="0"/>
+    <meta name="dtb:maxPageNumber" content="0"/>
+  </head>
+  <docTitle><text>A Small Book About Reading Offline</text></docTitle>
+  <navMap>
+    <navPoint id="n1" playOrder="1"><navLabel><text>Turning pages</text></navLabel><content src="turning-pages.xhtml"/></navPoint>
+    <navPoint id="n2" playOrder="2"><navLabel><text>Making the text yours</text></navLabel><content src="your-text.xhtml"/></navPoint>
+    <navPoint id="n3" playOrder="3"><navLabel><text>Adding books and going offline</text></navLabel><content src="books-and-offline.xhtml"/></navPoint>
+    <navPoint id="n4" playOrder="4"><navLabel><text>The lamp at Fennel Pier</text></navLabel><content src="the-lamp.xhtml"/></navPoint>
+  </navMap>
+</ncx>

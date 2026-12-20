@@ -1,0 +1,58 @@
+# Privacy
+
+Shelf Contained has no app account, no ads and no analytics. Your library and reading activity stay on your device.
+
+This page says exactly when the app connects, to whom, and what it sends.
+
+## When it connects
+
+Only after you tap something that needs a connection:
+
+- Adding a book server (the app checks that the address answers with a catalog).
+- Browsing or searching a book server, and tapping **Show more**.
+- Searching Project Gutenberg, opening a result, and downloading a book.
+- Sharing the link of a book to the app, or opening one with it. It always asks first.
+
+It never connects on its own. There is no check at startup, no background refresh, no update check, no crash report and no tracking. Book covers from remote catalogs are not loaded. Books themselves cannot load or send anything.
+
+A connection is refused while a book is open, and while the **Offline** button is on. Turning Offline on or opening a book cuts a connection that is already running, and a late answer is thrown away. A connection that was just being set up can still finish that step before it is closed, but no request is sent on it. A book whose download has completed, and whose length has been checked where the server gives one, is still added.
+
+## Who it connects to
+
+- The book server address you typed. Redirects are followed only when they stay on the same host, scheme and port. Your login is never sent anywhere else.
+- Project Gutenberg, at https://www.gutenberg.org (or gutenberg.org), for the Free books search and downloads.
+- The server of a book link that you share with the app. A download link often leads to another server, so the app follows it there, only over `https://` and never with a login. The question before the download says so and names the first server. The address of the link is not kept.
+
+That is the complete list. The text links on the Free books tab (Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Libby) and the Gutenberg terms link open your web browser. After that, your browser's own rules apply. The app sends nothing to those sites itself.
+
+## What a server can see
+
+- Your IP address, as with any connection.
+- What you ask for: the words you search for and the book you pick.
+- A User-Agent that names the app and its version: `ShelfContained/<version> (+https://github.com/abe238/shelf-contained)`.
+
+The app sends no cookies and no Referer, and it keeps no web cache. The released app writes nothing about titles, addresses or logins to the system log. A debug build that you make yourself can log a file name.
+
+## Logins
+
+A login is accepted only for `https://` book servers. It is stored on the device, encrypted with a key that stays in the Android Keystore, and it is sent only to that server. A home server (`http://` with a private number) never stores or sends a login. If it asks for one, the app tells you and stops.
+
+## Plain http and Android's permission
+
+Home servers use `http://`, which is not encrypted. Others on your Wi-Fi could see which books you download, so the question before the first connection says so, and the server row says "Not encrypted" from then on.
+
+Android has no setting that means "plain http for private home numbers only". The app's manifest sets `usesCleartextTraffic` to true, which is broader: it lets any code in the app open a plain http connection to any address. The narrower rule is in the app's own code (`net/Address.java` decides what is allowed, and `net/Fetcher.java` is the only class that opens connections). The app's code allows `http://` only for the private ranges 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Web addresses must use `https://`. Only the code enforces this rule.
+
+Secure connections check certificates against the system's trusted roots first, then against a few public roots bundled with the app for older Android versions. Android 7 and newer do not trust certificates that a user installed.
+
+## What stays on the device
+
+Everything else, and it never leaves:
+
+- Your books and their covers.
+- Your library list (for a book from a book server or Project Gutenberg, with a note of where it came from), reading places, bookmarks, highlights, favorites and text settings.
+- Your saved book servers.
+
+A backup is made only when you tap **Save a backup**, and it goes to the place that you pick. It holds reading places, bookmarks, highlights with their text, favorites, settings, and the titles and authors of the books on the shelf. It holds no book files, book servers, logins or addresses. It is not encrypted. If you pick a cloud folder, that service gets the file.
+
+The app needs internet access. On Android 9 and older it can also ask for permission to read storage, and only when another app hands it a book by file path. Newer versions of Android never ask. Android backup is turned off, so none of this goes to a cloud backup. The web view inside the app has its own network loading blocked, and Google's metrics and Safe Browsing checks for it are turned off. Removing the app removes its data.

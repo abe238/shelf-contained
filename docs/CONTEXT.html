@@ -1,0 +1,284 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shelf Contained: screens and architecture</title><style>body{font:17px/1.5 -apple-system,sans-serif;max-width:1100px;margin:0 auto;padding:24px;color:#1c2322;background:#f8f9f8}h1{margin:0}h2{margin:44px 0 0}p{max-width:44em;margin:6px 0 16px}.s{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:20px;align-items:start}figure{margin:0}img{width:100%;border:1px solid #cfd5d3;border-radius:6px}figcaption{font-size:15px;color:#4d5754;margin-top:4px}</style><h1>Shelf Contained: screens and architecture</h1><p>Pictures of version 1.0.0, then how it is built, then the rules for changing the code.</p><nav><a href="#library">Your library</a><a href="#reading">Reading</a><a href="#servers">Book servers</a><a href="#free">Free books</a><a href="#offline">Offline</a><a href="#sizes">Other sizes</a><a href="#today">What works</a><a href="#architecture">How it is built</a><a href="#decisions">For coding agents</a></nav>
+
+<h2 id="library">Your library</h2><p>The shelf, with the Offline button, the Add a book button and the tabs Book servers and Free books.</p><div class="s">
+<figure><img loading="lazy" alt="First start, no books yet" src="screenshots/01-first-run.png"><figcaption><b>1</b> First start, no books yet</figcaption></figure>
+<figure><img loading="lazy" alt="Library" src="screenshots/02-library.png"><figcaption><b>2</b> Library</figcaption></figure>
+<figure><img loading="lazy" alt="Library at night" src="screenshots/03-library-night.png"><figcaption><b>3</b> Library at night</figcaption></figure>
+<figure><img loading="lazy" alt="Add a book opens Android&#x27;s own file picker" src="screenshots/04-add-a-book-picker.png"><figcaption><b>4</b> Add a book opens Android&#x27;s own file picker</figcaption></figure>
+<figure><img loading="lazy" alt="Search your library" src="screenshots/05-search-library.png"><figcaption><b>5</b> Search your library</figcaption></figure>
+<figure><img loading="lazy" alt="Pick favorites with the heart" src="screenshots/06-pick-favorites.png"><figcaption><b>6</b> Pick favorites with the heart</figcaption></figure>
+<figure><img loading="lazy" alt="Favorites" src="screenshots/07-favorites.png"><figcaption><b>7</b> Favorites</figcaption></figure>
+<figure><img loading="lazy" alt="Hold a cover to remove a book" src="screenshots/08-remove-a-book.png"><figcaption><b>8</b> Hold a cover to remove a book</figcaption></figure></div>
+
+<h2 id="reading">Reading</h2><p>Tap the right side for the next page and the middle for settings. Everything here works with no internet.</p><div class="s">
+<figure><img loading="lazy" alt="A page" src="screenshots/09-reading.png"><figcaption><b>9</b> A page</figcaption></figure>
+<figure><img loading="lazy" alt="At night, with a highlight" src="screenshots/10-reading-night.png"><figcaption><b>10</b> At night, with a highlight</figcaption></figure>
+<figure><img loading="lazy" alt="Settings: size, typeface, colors, brightness, warmth" src="screenshots/11-reader-settings.png"><figcaption><b>11</b> Settings: size, typeface, colors, brightness, warmth</figcaption></figure>
+<figure><img loading="lazy" alt="Settings at night" src="screenshots/12-reader-settings-night.png"><figcaption><b>12</b> Settings at night</figcaption></figure>
+<figure><img loading="lazy" alt="Warmth turned up" src="screenshots/13-reader-settings-warm.png"><figcaption><b>13</b> Warmth turned up</figcaption></figure>
+<figure><img loading="lazy" alt="Hold and drag to highlight" src="screenshots/14-highlight.png"><figcaption><b>14</b> Hold and drag to highlight</figcaption></figure>
+<figure><img loading="lazy" alt="Highlights, bookmarks and chapters" src="screenshots/15-contents-bookmarks-highlights.png"><figcaption><b>15</b> Highlights, bookmarks and chapters</figcaption></figure>
+<figure><img loading="lazy" alt="Search inside a book" src="screenshots/16-search-in-a-book.png"><figcaption><b>16</b> Search inside a book</figcaption></figure></div>
+
+<h2 id="servers">Book servers</h2><p>Where a book server at home or on the web goes. The server shown is invented. The app always asks before it first connects to a new place.</p><div class="s">
+<figure><img loading="lazy" alt="No server yet" src="screenshots/17-book-servers-empty.png"><figcaption><b>17</b> No server yet</figcaption></figure>
+<figure><img loading="lazy" alt="Adding a home server" src="screenshots/18-add-home-server.png"><figcaption><b>18</b> Adding a home server</figcaption></figure>
+<figure><img loading="lazy" alt="Adding a web server, with a login" src="screenshots/19-add-web-server.png"><figcaption><b>19</b> Adding a web server, with a login</figcaption></figure>
+<figure><img loading="lazy" alt="The question before connecting" src="screenshots/20-question-before-connecting.png"><figcaption><b>20</b> The question before connecting</figcaption></figure>
+<figure><img loading="lazy" alt="Your servers" src="screenshots/21-book-servers.png"><figcaption><b>21</b> Your servers</figcaption></figure>
+<figure><img loading="lazy" alt="Inside a server" src="screenshots/22-browse-a-server.png"><figcaption><b>22</b> Inside a server</figcaption></figure>
+<figure><img loading="lazy" alt="Books on a server: the check means you have it, the arrow downloads it" src="screenshots/23-books-on-a-server.png"><figcaption><b>23</b> Books on a server: the check means you have it, the arrow downloads it</figcaption></figure>
+<figure><img loading="lazy" alt="While a book downloads" src="screenshots/33-downloading-from-a-server.png"><figcaption><b>33</b> While a book downloads</figcaption></figure></div>
+
+<h2 id="free">Free books</h2><p>The fourth tab. Search Project Gutenberg in the app and download with one tap. The five websites open in the browser. These are real screenshots, not mockups.</p><style>#icons{display:flex;flex-wrap:wrap;gap:8px 28px;list-style:none;padding:0;margin:0 0 16px}.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px;align-items:start;margin-bottom:24px}nav a{display:inline-block;margin:0 16px 6px 0}</style><ul id="icons"><li><b>Arrow:</b> you do not have it, tap to download</li><li><b>Ring:</b> downloading, tap to cancel</li><li><b>Check:</b> it is on this tablet, tap to read</li></ul><div class="big">
+<figure><img loading="lazy" alt="The Free books tab: search, and the five websites" src="screenshots/24-free-books.png"><figcaption><b>24</b> The Free books tab: search, and the five websites</figcaption></figure>
+<figure><img loading="lazy" alt="Search results with all three icons: check, ring and arrow" src="screenshots/34-free-books-icons.png"><figcaption><b>34</b> Search results with all three icons: check, ring and arrow</figcaption></figure>
+<figure><img loading="lazy" alt="Search results after a download" src="screenshots/25-gutenberg-results.png"><figcaption><b>25</b> Search results after a download</figcaption></figure>
+<figure><img loading="lazy" alt="Tap the cover instead of the arrow to choose a version" src="screenshots/26-choose-a-file.png"><figcaption><b>26</b> Tap the cover instead of the arrow to choose a version</figcaption></figure>
+<figure><img loading="lazy" alt="Below the search: the websites, with what to tap" src="screenshots/38-free-books-websites.png"><figcaption><b>38</b> Below the search: the websites, with what to tap</figcaption></figure>
+<figure><img loading="lazy" alt="Phone: the Free books tab" src="screenshots/32-phone-free-books.png"><figcaption><b>32</b> Phone: the Free books tab</figcaption></figure>
+<figure><img loading="lazy" alt="Phone: search results with all three icons" src="screenshots/35-phone-free-books-icons.png"><figcaption><b>35</b> Phone: search results with all three icons</figcaption></figure></div>
+
+<h2 id="offline">Offline</h2><p>One button stops every connection. Turning it off asks first.</p><div class="s">
+<figure><img loading="lazy" alt="Offline is on" src="screenshots/27-offline-on.png"><figcaption><b>27</b> Offline is on</figcaption></figure>
+<figure><img loading="lazy" alt="The question before going online" src="screenshots/28-question-before-going-online.png"><figcaption><b>28</b> The question before going online</figcaption></figure></div>
+
+<h2 id="about">About and backup</h2><p>The i at the top of the library. A backup is one file, and a restore only adds.</p><div class="s">
+<figure><img loading="lazy" alt="About, with the backup" src="screenshots/36-about.png"><figcaption><b>36</b> About, with the backup</figcaption></figure>
+<figure><img loading="lazy" alt="What a backup holds" src="screenshots/37-save-a-backup.png"><figcaption><b>37</b> What a backup holds</figcaption></figure></div>
+
+<h2 id="sizes">Other sizes</h2><p>The same app on a phone and on its side.</p><div class="s">
+<figure><img loading="lazy" alt="Sideways" src="screenshots/29-landscape-reading.png"><figcaption><b>29</b> Sideways</figcaption></figure>
+<figure><img loading="lazy" alt="Phone: library" src="screenshots/30-phone-library.png"><figcaption><b>30</b> Phone: library</figcaption></figure>
+<figure><img loading="lazy" alt="Phone: reading" src="screenshots/31-phone-reading.png"><figcaption><b>31</b> Phone: reading</figcaption></figure>
+<figure><img loading="lazy" alt="Phone: free books" src="screenshots/32-phone-free-books.png"><figcaption><b>32</b> Phone: free books</figcaption></figure></div>
+
+<!-- plan -->
+<style>.plan table{border-collapse:collapse;width:100%;margin:10px 0 18px;font-size:15px}.plan th,.plan td{border:1px solid #cfd5d3;padding:7px 9px;text-align:left;vertical-align:top}.plan th{background:#e9eeec}.plan code,.plan pre{font:14px/1.5 ui-monospace,Menlo,monospace;background:#eef2f0;border-radius:4px}.plan code{padding:1px 4px}.plan pre{padding:12px;overflow:auto;white-space:pre-wrap}.plan h3{margin:28px 0 4px}.plan li{margin:4px 0;max-width:52em}.plan .t td:first-child{white-space:nowrap;font-weight:600}.plan .wide{overflow:auto}</style>
+<div class="plan">
+
+<h2 id="today">What works, and what does not</h2>
+<h3>What works today</h3>
+<ul>
+<li>Shelf: cover grid, Keep reading, sort, search, favorites, hold to remove, sample book.</li>
+<li>Reader: pages, three typefaces, text size, day, night and automatic colors, brightness, warmth, highlights, bookmarks, contents, search in the book, rotation.</li>
+<li>Getting books: the file picker, Share, Open with, OPDS 1.2 servers, Project Gutenberg search, shared EPUB links. Each cover shows an arrow (get it), a ring (coming) or a check (here).</li>
+<li>About, with the version, and a backup file for places, bookmarks, highlights, favorites and settings.</li>
+<li>Keyboard: arrows, Page Up and Page Down, and Space turn pages, Enter shows the controls, Escape goes back, Delete removes a book. The controls have names for screen readers.</li>
+<li>Offline switch. A native question before the first contact with any host.</li>
+<li>Unit tests, page checks, a hyphenation check, a license check and a sample book check. Tried by touch on a real Android 6 tablet and on Android 10 and 16 emulators.</li>
+</ul>
+
+<h3>Known limits</h3>
+<ul>
+<li>No real phone has run the app. Release checks use emulators with the normal installer and one real Android 6 tablet. The README says this plainly.</li>
+<li>GitHub runs no checks by itself. The workflow starts only by hand. <code>tools/check.sh</code> on a developer's computer is the gate, and releases are built and signed there with <code>tools/release.sh</code>.</li>
+<li>A backup does not hold books or book servers. At most 500 bookmarks and 2,000 highlights for a book.</li>
+<li>On old Android versions the browser may refuse some of the websites, because it does not know their certificates. The search in the app works there.</li>
+</ul>
+
+<h2 id="architecture">How it is built</h2>
+<p>One Android activity holds one WebView. Java does files, network and system work. Plain JavaScript draws everything. There are no runtime libraries.</p>
+<pre>file picker, Share, Open with ─┐
+book server, Gutenberg, link ──┴─&gt; Importer ─&gt; Shelf (books/, covers/, shelf.json)
+                                                  │
+MainActivity ── Bridge (window.Native) ── index.html + app.js + online.js
+     │                                            │
+     └─ answers every page request (https://reader.local/app, /cover, /book)
+net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds ─&gt; net/Feed</pre>
+
+<h3>Files</h3>
+<p>Java is in <code>app/src/main/java/io/github/abe238/reader/</code>, the page in <code>app/src/main/assets/</code>, Java tests in <code>app/src/test/java/io/github/abe238/reader/</code>, page tests in <code>app/src/test/js/</code>.</p>
+<div class="wide"><table>
+<tr><th>File</th><th>Job</th></tr>
+<tr><td>MainActivity.java</td><td>The window, the WebView, intents, the file picker, native questions, Back, insets, brightness and warmth. Serves every request of the page. It has no unit tests: a change here is proved on an emulator.</td></tr>
+<tr><td>Bridge.java</td><td>All methods the page can call, as <code>window.Native</code>. Thin: it checks ids and builds answers, the work is elsewhere.</td></tr>
+<tr><td>Shelf.java</td><td>The library: <code>books/ID.epub</code>, <code>covers/ID.jpg</code>, <code>shelf.json</code>. The id is the first 16 hex digits of the file's SHA-256. Saves to a part file, syncs, renames. <code>recover()</code> finds books again after a crash. Each entry remembers its <code>origin</code>, the place on a server it came from.</td></tr>
+<tr><td>Importer.java</td><td>The one way in for a book. Bounded copy, hash, open and check, then an atomic move. Answers ok, duplicate, not_epub, locked, damaged, too_big, no_room or failed.</td></tr>
+<tr><td>Epub.java, Book.java</td><td>Reads an EPUB: spine, contents, text, pictures, with size limits. Finds copy protection.</td></tr>
+<tr><td>Pictures.java</td><td>Picture size checks and small covers.</td></tr>
+<tr><td>net/Online.java</td><td>The network facade for the bridge: servers, lists, downloads, questions, the Offline switch. Holds the opaque handles. Starts one thread for each call.</td></tr>
+<tr><td>net/Call.java, net/Failure.java</td><td>One running call that can be stopped, and the error with its code.</td></tr>
+<tr><td>net/Fetcher.java</td><td>Opens every connection. Redirects by hand, limits, cancel, login only to its own origin.</td></tr>
+<tr><td>net/Address.java</td><td>Judges what a person typed: home or web, allowed or refused.</td></tr>
+<tr><td>net/Opds.java, net/Feed.java</td><td>Reads an OPDS 1.2 catalog into a plain model. A catalog with a doctype is refused.</td></tr>
+<tr><td>net/Gutenberg.java</td><td>The rules for Project Gutenberg's catalog.</td></tr>
+<tr><td>net/Sources.java</td><td>Saved servers. Logins are encrypted.</td></tr>
+<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then five bundled public roots. The Keystore key and the settings of the network part.</td></tr>
+<tr><td>app.js</td><td>Shelf, search, favorites, question card, reader. Offers <code>window.Shelf</code> to online.js.</td></tr>
+<tr><td>online.js</td><td>Book servers, Free books, downloads and the signs on covers.</td></tr>
+<tr><td>backup.js</td><td>The rules for stored data. Pure functions with no DOM and no <code>Native</code>: check a stored value, make a backup, read one, merge one. Loaded before app.js.</td></tr>
+<tr><td>app.css, index.html</td><td>The look and the fixed markup. The app's name comes from <code>{{app}}</code>, which Java fills in from <code>strings.xml</code>.</td></tr>
+</table></div>
+
+<h3>The bridge</h3>
+<p>The page calls <code>Native</code>. Calls run on a WebView thread, never on the main thread. Some answer directly, the rest answer later by calling a function of the page.</p>
+<div class="wide"><table>
+<tr><th>Call</th><th>Returns</th><th>Later answer</th></tr>
+<tr><td><code>library()</code></td><td>JSON text <code>{books: [{id, title, author, cover, size, added}], busy}</code>. On failure <code>{"books":[]}</code>.</td><td><code>onLibrary()</code> when the shelf changed.</td></tr>
+<tr><td><code>addBooks()</code>, <code>addSample()</code></td><td>Nothing.</td><td><code>onAdded({ok, bad, show, open})</code></td></tr>
+<tr><td><code>removeBook(id)</code></td><td>true or false.</td><td></td></tr>
+<tr><td><code>drawn()</code></td><td>Nothing. Says the page can hear news.</td><td><code>onAdded(...)</code>, <code>onLink(address)</code> for what waited.</td></tr>
+<tr><td><code>open(id)</code></td><td>JSON text <code>{spine: [{p, n}], toc: [{t, p, f, d}], lang}</code>, or an empty string on failure. It reads the book's structure before it returns.</td><td></td></tr>
+<tr><td><code>closeBook()</code></td><td>Nothing.</td><td></td></tr>
+<tr><td><code>search(words, token)</code></td><td>Nothing.</td><td><code>onFound(token, hits, missed)</code></td></tr>
+<tr><td><code>load(key)</code></td><td>The stored text, or an empty string when there is none.</td><td></td></tr>
+<tr><td><code>store(key, value)</code></td><td>Nothing. The write is not confirmed.</td><td></td></tr>
+<tr><td><code>room()</code></td><td>The last light reading in lux, or -1.</td><td><code>onLight(lux)</code></td></tr>
+<tr><td><code>light(bright, warm)</code>, <code>fullScreen()</code>, <code>awake(on)</code></td><td>Nothing.</td><td></td></tr>
+<tr><td><code>saveBackup()</code></td><td>Nothing. Asks where to keep the file.</td><td><code>onBackup({chosen: true})</code>, or <code>{saved: false}</code></td></tr>
+<tr><td><code>writeBackup(text)</code></td><td>Nothing. The page makes the text after the place is chosen, because Android may end the app while the person chooses.</td><td><code>onBackup({saved})</code></td></tr>
+<tr><td><code>pickBackup()</code></td><td>Nothing.</td><td><code>onBackup({picked, key})</code>. The page reads the file once from <code>/backup?KEY</code>.</td></tr>
+<tr><td><code>storeAll(places, favs, settings)</code></td><td>true when all three are on the disk. On false the old values are back.</td><td></td></tr>
+<tr><td><code>version()</code></td><td>The version name.</td><td></td></tr>
+<tr><td><code>link(name)</code></td><td>true when the browser opened. Only the names in <code>MainActivity.link</code> work: gutenberg, gutenberg-terms, standard, archive, manybooks, libby, source.</td><td></td></tr>
+<tr><td><code>oldWeb()</code></td><td>true below Android 7.1.</td><td></td></tr>
+<tr><td><code>offline()</code></td><td>true or false.</td><td></td></tr>
+<tr><td><code>setOffline(on)</code></td><td>Nothing. Turning it off asks first.</td><td><code>onNet("", {state: "offline", on})</code></td></tr>
+<tr><td><code>sources()</code></td><td>JSON text, a list of <code>{id, name, kind, address, login}</code>. The address is the one the person typed.</td><td></td></tr>
+<tr><td><code>removeSource(id)</code></td><td>true or false.</td><td></td></tr>
+<tr><td><code>addSource(address, name, user, pass, token)</code>, <code>browse(source, handle, token)</code>, <code>searchSource(source, words, token)</code>, <code>get(source, handle, token)</code>, <code>getLink(address, token)</code></td><td>Nothing.</td><td><code>onNet(token, r)</code></td></tr>
+<tr><td><code>cancel(token)</code></td><td>Nothing.</td><td><code>onNet(token, {state: "error", code: "cancelled"})</code></td></tr>
+</table></div>
+<p>In <code>onNet(token, r)</code>, <code>r.state</code> is <code>source</code>, <code>feed</code>, <code>progress</code>, <code>got</code> (with the book's <code>id</code>) or <code>error</code> (with <code>code</code> and <code>message</code>). An empty token carries <code>{state: "offline", on}</code>. A feed is <code>{state, title, search, next, entries}</code>. An entry is <code>{h, id, kind, title, author, note, files: [{h, label, size}], got}</code>. <code>h</code> and <code>next</code> are handles that only Java understands. <code>id</code> is a hash that tells two editions apart, never a number to show. <code>got</code> is the id of the copy on this device, or empty.</p>
+<p>The page loads its own files, covers and book parts with ordinary requests to <code>https://reader.local</code>, which <code>MainActivity</code> answers: <code>/app/...</code>, <code>/cover/ID</code>, <code>/book/ID/path</code>.</p>
+
+<h3>What is stored</h3>
+<p>Page data is text in the shared preferences file <code>reader</code>, each key with <code>s:</code> in front:</p>
+<ul>
+<li><code>places</code>: for each book id <code>{s, o, k, p, n, done, marks, hl}</code>. <code>s</code> chapter number, <code>o</code> character offset in the chapter, <code>k</code> picture number on a page without text (or -1), <code>p</code> part read (0 to 1), <code>n</code> when the book was last opened, <code>marks</code> bookmarks <code>{s, o, k, p, t}</code>, <code>hl</code> highlights <code>{s, a, b, p, t}</code>. A place stays when its book is removed.</li>
+<li><code>favs</code>: <code>[{id, title, author, t}]</code>, kept when the book is not on the device. The id is a book id, or <code>net </code> plus title, a line break and author for a favorite picked in a catalog.</li>
+<li><code>settings</code>: <code>size, font, theme, bright, warm, sort</code>.</li>
+<li><code>night</code> (true or false) is the last color the page had. Automatic colors start from it, and Java paints the window with it. <code>first</code> is the list of books on the first screen, for a fast start.</li>
+</ul>
+<p>Highlight offsets <code>a</code> and <code>b</code> leave out the soft hyphens the app adds. Every stored offset leaves them out. Book servers, approved hosts and the Offline switch are in a second preferences file, <code>net</code>. Android's own backup is off.</p>
+
+<h3>Rules for connections</h3>
+<ul>
+<li>Home address: <code>http://</code> with a private IPv4 number only. Never a login. Web address: <code>https://</code> only, a login is allowed and stored encrypted with an Android Keystore key.</li>
+<li>Android cannot limit plain http to home numbers, so the manifest allows it and <code>Address</code> and <code>Fetcher</code> enforce the rule in code.</li>
+<li>A redirect must stay on the same origin, at most five. Only a shared link may move to another https server, after the question said so, and never with a login.</li>
+<li>The first contact with a host asks first. Project Gutenberg is one group: a yes covers <code>www.gutenberg.org</code> and <code>gutenberg.org</code>.</li>
+<li>One list and one download at a time. No queue.</li>
+<li>Opening a book, turning Offline on, Cancel, and leaving the screen end every call. Before the last byte of a download has arrived, the call ends with an error and no book is added. After the last byte the book is still added to the shelf and the page hears <code>got</code>. <code>OnlineTest.aBookThatHasArrivedIsKept</code> holds this line.</li>
+<li>Timeouts: 15 seconds to connect, 60 seconds to read. A list can be 4 MB, a book 500 MB.</li>
+<li>Covers from catalogs are not loaded. No cookies, Referer or web cache.</li>
+</ul>
+
+<h3>Safety</h3>
+<ul>
+<li>The WebView cannot reach the network. Java answers every request, with a strict content policy. Book parts are served as text or pictures in a sandbox.</li>
+<li>The page keeps only an allowed set of tags and attributes from a book. Text from outside reaches the page only as text, never as HTML.</li>
+<li>An EPUB has at most 20,000 files and 1 GB unpacked. A file name inside it that starts with <code>/</code> or has a <code>..</code> part is refused. A name like <code>wait...what.txt</code> is fine.</li>
+<li>Doctypes are removed from a book's XML before it is parsed, so a book cannot declare entities or pull in outside files. Links inside a book are resolved by <code>Book.resolve</code>, which can never leave the book.</li>
+<li>A book that crashes the app while it is added is not tried again.</li>
+<li>Release builds log nothing about titles, addresses or logins.</li>
+</ul>
+
+<h3>Build and test</h3>
+<p>JDK 21, Android SDK 36, Gradle 9.9.4, Android Gradle Plugin 9.5.3. minSdk 23, targetSdk 36, Java 8 syntax. Node 22 or later and Google Chrome for the page tests.</p>
+<pre>export JAVA_HOME=/path/to/jdk-21 ANDROID_HOME=/path/to/android-sdk
+./gradlew test lintDebug assembleDebug      # unit tests, lint, debug app
+./gradlew testDebugUnitTest --tests '*ShelfTest'   # one test class
+node app/src/test/js/page.test.js           # the real page in headless Chrome, about 15 seconds
+node app/src/test/js/hyphen.test.js
+python3 -I app/src/test/sample/check_sample.py
+tools/licenses.sh --check
+tools/sample.sh                             # builds the sample book again
+./gradlew installDebug                      # onto a connected device</pre>
+<p><code>page.test.js</code> replaces <code>window.Native</code> with a stand-in (<code>standIn()</code> at its top), so page work needs no device. A new bridge call needs a line there. Add a folder name to the command to get pictures. Every file named <code>*.test.js</code> in <code>app/src/test/js/</code> runs in the automatic build. A release needs a signing key that is never in the repository. Without it the release build fails on purpose. Two build guards stop a runtime library or an unsigned release. Do not trust an app file that is already in <code>app/build/</code>: build it again.</p>
+<p>While you work on a task, run only its own proof. Run everything once at the end.</p>
+
+<h3>Licenses</h3>
+<p>The app is Apache 2.0. The fonts (Figtree, Literata, Newsreader, Vollkorn) use the SIL Open Font License. The hyphenation patterns and root certificates are listed in <code>THIRD_PARTY_LICENSES.md</code>. New code from elsewhere needs an entry there.</p>
+
+<h3 id="backup">The backup file</h3>
+<p>One JSON file, UTF-8, at most 4 MB (4,194,304 bytes). It holds reading places, bookmarks, highlights with their text, favorites and settings. It never holds books, book servers, logins, origins or addresses. It is not encrypted.</p>
+<pre id="backup-example">{
+  "app": "shelf-contained",
+  "version": 1,
+  "made": 1797638400000,
+  "places": {
+    "3f9a1c0b7d2e4a68": {
+      "s": 4, "o": 1532, "k": -1, "p": 0.37, "n": 1797552000000, "done": false,
+      "marks": [{ "s": 2, "o": 0, "k": -1, "p": 0.12, "t": "The lamp was still warm when she came back" }],
+      "hl": [{ "s": 4, "a": 1210, "b": 1253, "p": 0.36, "t": "a book is a single file that lives with you" }]
+    }
+  },
+  "favs": [
+    { "id": "3f9a1c0b7d2e4a68", "title": "The Salt Road", "author": "Ines Calder", "t": 1797465600000 },
+    { "id": "net A Map of Quiet\nTom Arkwright", "title": "A Map of Quiet", "author": "Tom Arkwright", "t": 1797465700000 }
+  ],
+  "settings": { "size": 19, "font": "literata", "theme": "auto", "bright": -1, "warm": 0.2, "sort": "recent" },
+  "books": [{ "id": "3f9a1c0b7d2e4a68", "title": "The Salt Road", "author": "Ines Calder" }]
+}</pre>
+<div class="wide"><table>
+<tr><th>Field</th><th>Type and range</th><th>When it is wrong</th></tr>
+<tr><td><code>app</code></td><td>The text <code>shelf-contained</code>.</td><td>The file is refused: not a backup.</td></tr>
+<tr><td><code>version</code></td><td>The whole number 1.</td><td>Larger than 1: refused, made by a newer app. Anything else: not a backup.</td></tr>
+<tr><td><code>made</code></td><td>Whole number, milliseconds since 1970, 0 to 9,007,199,254,740,991. Only shown as a date.</td><td>Treated as 0, and no date is shown.</td></tr>
+<tr><td><code>places</code></td><td>An object, not a list. At most 5,000 books. Each key is 16 characters from <code>0-9a-f</code>.</td><td>Wrong type: the file is refused. A key of another form, or a book past the limit, is left out.</td></tr>
+<tr><td><code>s</code></td><td>Whole number, 0 to 19,999.</td><td rowspan="4">The place, bookmark or highlight that holds it is left out.</td></tr>
+<tr><td><code>o</code>, <code>a</code>, <code>b</code></td><td>Whole numbers, 0 to 16,777,216, counted in UTF-16 units of the chapter's text without soft hyphens. <code>a</code> is less than <code>b</code>.</td></tr>
+<tr><td><code>k</code></td><td>Whole number, -1 to 100,000. Missing means -1.</td></tr>
+<tr><td><code>p</code></td><td>Number, 0 to 1.</td></tr>
+<tr><td><code>n</code>, <code>t</code> of a favorite</td><td>Whole number like <code>made</code>.</td><td>Treated as 0.</td></tr>
+<tr><td><code>done</code></td><td>true or false. Missing means false.</td><td>Treated as false.</td></tr>
+<tr><td><code>marks</code></td><td>List, at most 500 for a book. <code>t</code> is text, cut to 200 characters.</td><td rowspan="2">Wrong type: an empty list. Items past the limit are left out.</td></tr>
+<tr><td><code>hl</code></td><td>List, at most 2,000 for a book. <code>t</code> is text, cut to 500 characters.</td></tr>
+<tr><td><code>favs</code></td><td>A list, at most 5,000. <code>id</code> is a book id, or text of 5 to 610 characters that starts with <code>net </code>. <code>title</code> is text of 1 to 300 characters, <code>author</code> of 0 to 300.</td><td>Wrong type: the file is refused. A wrong item is left out.</td></tr>
+<tr><td><code>settings</code></td><td>An object. <code>size</code> whole number 15 to 27. <code>font</code> literata, newsreader or vollkorn. <code>theme</code> day, night or auto. <code>bright</code> -1 or 0 to 1. <code>warm</code> 0 to 1. <code>sort</code> recent, title or author.</td><td>Wrong type: the file is refused. A wrong or missing field is left out, and the app uses its usual value.</td></tr>
+<tr><td><code>books</code></td><td>List, at most 5,000, of <code>{id, title, author}</code> for the books that were on the shelf. Only counted for the message.</td><td>Treated as an empty list.</td></tr>
+</table></div>
+<p>A field with another name is ignored and never copied. Only the names above are read, one by one, so a key like <code>__proto__</code> has no effect. The same rules check the stored values when the app starts.</p>
+<p><b>Making it.</b> <code>Backup.make</code> writes only the fields above, cuts <code>t</code> to its limit and keeps the first items, in stored order, when a list is over its limit. Every file it returns passes <code>Backup.read</code>. When the text is over 4 MB, nothing is written and the person reads "There is too much to save in one backup."</p>
+<p><b>Merging.</b> Restore adds. It never removes or replaces what is on the device.</p>
+<ul>
+<li>A book with no place on the device gets the place from the file, whole.</li>
+<li>A book that was only opened on the device, and is still at its first character, takes the place from the file.</li>
+<li>Any other book with a place on both sides keeps <code>s, o, k, p, n, done</code> of the device. When the file's place is another one (different <code>s</code>, <code>o</code> or <code>k</code>) and its <code>p</code> is above 0, it is added as a bookmark with the text "Place from backup".</li>
+<li>Bookmarks are joined. Two with the same <code>s</code>, <code>o</code> and <code>k</code> are one. The device's come first, up to 500, then they are sorted by <code>p</code>.</li>
+<li>Highlights are joined. In one chapter, two that touch or overlap become one from the smaller <code>a</code> to the larger <code>b</code>, with <code>t</code> and <code>p</code> of the longer one. The device's come first, up to 2,000, then they are sorted by <code>s</code> and <code>a</code>.</li>
+<li>Favorites are joined. A favorite of the file is added when no favorite on the device has the same <code>id</code> or the same title and author (the page's <code>keyOf</code>).</li>
+<li>Settings of the file are used only when the device has no saved settings (<code>Native.load('settings')</code> is empty). Otherwise the device's settings stay.</li>
+<li>Merging the same file a second time changes nothing.</li>
+</ul>
+<p><b>Committing.</b> The page merges in memory, then hands the three texts to <code>Native.storeAll(places, favs, settings)</code>. Java writes them in one preferences edit with <code>commit()</code>, which replaces the file as a whole, and returns true or false. On true the page takes the merged values and draws the shelf again. On false nothing has changed, in memory or on the device.</p>
+<p><b>What the person sees.</b></p>
+<div class="wide"><table>
+<tr><th>Moment</th><th>Text</th></tr>
+<tr><td>Before saving</td><td>"A backup holds your reading places, bookmarks, highlights with their text, favorites, settings and the titles on your shelf. It does not hold the books themselves, book servers or logins. The file is not encrypted, so keep it somewhere private." Buttons: Save a backup, Not now.</td></tr>
+<tr><td>Saved</td><td>"The backup is saved."</td></tr>
+<tr><td>Not saved</td><td>"The backup could not be saved. Your reading data here is unchanged."</td></tr>
+<tr><td>Too much</td><td>"There is too much to save in one backup."</td></tr>
+<tr><td>Not a backup, or damaged</td><td>"This file is not a Shelf Contained backup."</td></tr>
+<tr><td>Over 4 MB</td><td>"This file is too large to be a backup."</td></tr>
+<tr><td>Newer version</td><td>"This backup was made by a newer version of the app. Update the app, then try again."</td></tr>
+<tr><td>Before restoring</td><td>"Backup from 19 Dec 2026: 12 books with places, 30 bookmarks, 18 highlights, 5 favorites. Everything on this device stays. A place comes back when the same book file is on the shelf." Buttons: Restore, Not now.</td></tr>
+<tr><td>Restored</td><td>"Restored: 9 places, 21 bookmarks, 18 highlights and 2 favorites were added." With nothing new: "Everything in this backup was already here."</td></tr>
+<tr><td>Not restored</td><td>"The backup could not be restored. Nothing was changed."</td></tr>
+</table></div>
+
+<h2 id="decisions">Architecture decisions for a new coding agent</h2>
+<p>Read this before you change anything. Each line is a rule of the project.</p>
+<ol>
+<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects.</li>
+<li>The page never gets a web address from a catalog, and never the origin of a book. It gets opaque handles and hashes. Never add an address to an answer. The one address the page holds is the one a person typed or shared.</li>
+<li>Every book enters through <code>Importer</code>. Never write into <code>books/</code> anywhere else.</li>
+<li>A book's id is the hash of its file. A check mark needs the same source entry. The same title and author alone do not count.</li>
+<li>No runtime libraries, no Kotlin, no AndroidX. Test libraries are JUnit 4 and org.json.</li>
+<li>JavaScript and CSS must run in Chrome 60: <code>var</code>, <code>function</code>, no arrow functions, no <code>async</code>, no <code>?.</code>, no CSS grid, no flex <code>gap</code>. Java must run on API 23. The page test runs in a new Chrome and does not catch this. <code>syntax.test.js</code> does.</li>
+<li>Text from outside goes in with <code>textContent</code>. Never <code>innerHTML</code>, except for fixed icons written in the code.</li>
+<li>Every stored offset counts the characters of a chapter without the soft hyphens the app adds. Page numbers change with the size and are never stored.</li>
+<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
+<li>Network calls and imports return at once and answer later. <code>open(id)</code> and <code>library()</code> answer directly. Never do network work or a long loop inside a bridge method.</li>
+<li>Stored data and backup files are read only through the checks in <code>backup.js</code>. Restore adds and never removes. It is written in one commit or not at all.</li>
+<li><code>MainActivity</code> has no unit tests. A change there needs a check on an emulator.</li>
+<li>Screen text is plain, short US English. It says "this device", never phone or tablet. Show what happened and what to do next.</li>
+<li>Tests make no sound, use no internet and write only to temporary folders. A branch, loop or parser needs a test.</li>
+<li>No key, password, real address, private book title or captured catalog in the repository. Use invented books and <code>example.com</code>.</li>
+<li>Change only what the task needs. Match the style of the file: dense lines, short names, comments that say why.</li>
+</ol>
+</div>
+
+</html>

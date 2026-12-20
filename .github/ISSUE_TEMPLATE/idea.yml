@@ -1,0 +1,16 @@
+name: An idea
+description: Something the app could do
+body:
+  - type: markdown
+    attributes:
+      value: The app stays small and offline. It has no account, ads or analytics, and it connects only when someone taps something.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

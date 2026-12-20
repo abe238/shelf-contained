@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Shelf Contained</string>
+    <string name="old_webview">This device\'s Android System WebView is too old. Update it in the Play Store, then open the app again.</string>
+    <string name="try_again">Try again</string>
+    <string name="ask_connect">Connect to %1$s?</string>
+    <string name="ask_safe">The app connects only when you ask it to.</string>
+    <string name="ask_onward">The app connects only when you ask it to. This link can lead to other servers, and the app follows it only over encrypted connections.</string>
+    <string name="ask_plain">This connection is not encrypted. Others on your Wi-Fi could see which books you download.</string>
+    <string name="ask_online">Turn off Offline?</string>
+    <string name="turn_off">Turn off</string>
+    <string name="connect">Connect</string>
+    <string name="not_now">Not now</string>
+</resources>

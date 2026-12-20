@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://reader.local/app/; style-src https://reader.local/app/ 'unsafe-inline'; font-src https://reader.local/app/; img-src https://reader.local data:; connect-src https://reader.local">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>{{app}}</title>
+<link rel="preload" href="app.js" as="script">
+<link rel="preload" href="fonts/figtree-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/figtree-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="library">
+  <header class="bar">
+    <h1 id="title">Library</h1>
+    <input id="q" type="search" placeholder="Title or author" aria-label="Search your library" hidden>
+    <button id="offline" aria-pressed="false">Offline</button>
+    <button id="find" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg></button>
+    <button id="heart" aria-label="Pick favorites" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20.3C5.2 15.6 3 12.4 3 9a4.8 4.8 0 019-2.3A4.8 4.8 0 0121 9c0 3.4-2.2 6.6-9 11.3z"/></svg></button>
+    <button id="info" aria-label="About and backup"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7.5v.1"/></svg></button>
+  </header>
+  <nav id="tabs"><button data-tab="favs" aria-pressed="false">Favorites</button><button data-tab="here" class="on" aria-pressed="true">On this device</button><button data-tab="servers" aria-pressed="false">Book servers</button><button data-tab="free" aria-pressed="false">Free books</button></nav>
+  <section id="found" hidden></section>
+  <div id="local">
+    <section id="now" hidden></section>
+    <section id="empty" hidden><h2>Your library is empty</h2><button id="addbig">Add books</button><button id="sample" class="all">Try a sample book</button><button id="findfree" class="all">Find free books</button></section>
+    <div class="sub" id="count"><span id="tally"></span><button id="add">Add a book</button><button id="sort"></button></div>
+    <div id="grid"></div>
+    <p id="note"></p>
+  </div>
+  <section id="off" hidden><p>Offline is on. Turn it off to get books.</p><button id="goonline" class="all">Turn off Offline</button></section>
+  <section id="servers" hidden></section>
+  <section id="free" hidden></section>
+</main>
+<main id="reader" hidden>
+  <button id="show">Show the controls</button>
+  <div id="view"><div id="c" lang="en"></div></div>
+  <footer id="foot"><span id="left"></span><span id="pct"></span></footer>
+  <header id="top" class="bar chrome" hidden>
+    <button id="home" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span id="name"></span>
+    <button id="seekword" aria-label="Search in this book"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg></button>
+    <button id="contents" aria-label="Contents, bookmarks and highlights"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button id="mark" aria-label="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+  </header>
+  <section id="sheet" class="chrome" hidden>
+    <div class="line"><button id="smaller" class="ser" aria-label="Smaller text">A</button><input id="size" type="range" min="15" max="27" step="1" aria-label="Text size"><button id="larger" class="ser big" aria-label="Larger text">A</button></div>
+    <div id="fonts"><button data-f="literata">Literata</button><button data-f="newsreader">Newsreader</button><button data-f="vollkorn">Vollkorn</button></div>
+    <div id="themes"><button data-t="day">Day</button><button data-t="night">Night</button><button data-t="auto">Auto</button></div>
+    <label class="line"><span>Brightness</span><input id="bright" type="range" min="0" max="100"></label>
+    <label class="line"><span>Warmth</span><input id="warm" type="range" min="0" max="100"></label>
+    <div class="line"><button id="prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input id="seek" type="range" min="0" max="1000" aria-label="Place in book"><button id="next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+    <div class="line ends"><span id="where"></span><span id="pct2"></span></div>
+  </section>
+  <div id="pick" hidden><button id="pickyes">Highlight</button><button id="pickno">Cancel</button></div>
+  <section id="hunt" class="panel" hidden><header class="bar"><input id="hq" type="search" placeholder="Search this book" aria-label="Search this book"><button id="closehunt" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><p id="hnote"></p><div id="hits" class="rows"></div></section>
+  <section id="toc" class="panel" hidden><header class="bar"><h1>Contents</h1><button id="closetoc" aria-label="Close contents"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="list" class="rows"></div></section>
+</main>
+<section id="about" class="panel" role="dialog" aria-modal="true" aria-label="About" hidden>
+  <header class="bar"><h1>About</h1><button id="closeabout" aria-label="Close About"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="rows">
+    <h3>{{app}}</h3><p id="version"></p>
+    <p>Your books stay on this device. No account, no ads, no tracking. It connects only when you tap something that gets a book.</p>
+    <h2>Your reading</h2>
+    <button id="keep"><span>Save a backup<small>Places, bookmarks, highlights, favorites and settings</small></span></button>
+    <button id="bring"><span>Restore a backup<small>Adds to what is here. Nothing is removed.</small></span></button>
+    <h2>This app</h2>
+    <button id="source"><span>Source code</span><em>↗</em></button>
+    <button id="licenses"><span>Licenses</span></button>
+  </div>
+</section>
+<div id="veil" hidden></div>
+<div id="card" role="dialog" aria-modal="true" hidden></div>
+<div id="said" aria-live="polite"></div>
+<script src="backup.js"></script>
+<script src="app.js"></script>
+<script src="online.js"></script>
+<script src="lib/hyphen.js" async></script>
+</body>
+</html>
