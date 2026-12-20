@@ -6,7 +6,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.json.JSONArray;
@@ -118,6 +120,18 @@ final class Shelf {
             try { put(e); news = true; } catch (IOException full) { return news; }
         }
         return news;
+    }
+
+    /** The ids of all books in the folder, also of those that are not on the list, or null when the folder cannot be read. */
+    List<String> ids() {
+        File[] all = books.listFiles();
+        if (all == null) return null;
+        List<String> ids = new ArrayList<>();
+        for (File f : all) {
+            String id = f.getName().replace(".epub", "");
+            if (isId(id) && f.equals(bookFile(id))) ids.add(id);
+        }
+        return ids;
     }
 
     private void save() throws IOException {

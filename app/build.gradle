@@ -14,7 +14,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 3
-        versionName = '1.1.1'
+        versionName = '1.2.0'
     }
     enableKotlin = false  // Otherwise the build tools add the Kotlin library to the app, and nothing here uses it.
     buildFeatures { buildConfig = true }
@@ -33,6 +33,7 @@ android {
             enableV3Signing = true
         }
     }
+    testOptions { unitTests.returnDefaultValues = true }  // The tests of the speech classes make Android objects that do nothing.
     buildTypes {
         release { if (haveKey) signingConfig = signingConfigs.release }
     }

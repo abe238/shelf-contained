@@ -20,6 +20,7 @@ final class TestServer implements Closeable {
 
     static final class Request {
         String path, all;
+        byte[] body = new byte[0];
 
         String header(String name) {
             for (String l : all.split("\r\n"))
@@ -86,6 +87,9 @@ final class TestServer implements Closeable {
                     Request q = new Request();
                     q.all = b.toString();
                     q.path = q.all.split(" ")[1];
+                    String length = q.header("Content-Length");
+                    if (length != null) q.body = new byte[Integer.parseInt(length)];
+                    for (int at = 0, n; at < q.body.length; at += n) if ((n = in.read(q.body, at, q.body.length - at)) < 0) return;
                     requests.add(q);
                     handler.handle(q, new Reply(s.getOutputStream()));
                 } catch (Exception ignored) {

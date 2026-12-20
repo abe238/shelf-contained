@@ -1,7 +1,11 @@
 # Changes
 
-## 1.1.1
+## 1.2.0
 
+- Reads a book aloud with the voice of your device, and turns the pages along. Only voices that work offline are used.
+- A card for voices, with a tip for a better free and offline voice on Android 10 and newer.
+- A Google Cloud voice with your own key, off until you turn it on. The text of the book goes to Google while it reads, and past the free amount Google charges you. The app counts the characters on this device and stops at a monthly limit.
+- A guide for all three: [docs/read-aloud.md](docs/read-aloud.md).
 - Adds very large MOBI and AZW3 books faster on old devices. On an Android 6 tablet the complete works of Shakespeare took 60 seconds as a MOBI file, and now take 19. The text, reading places, bookmarks and highlights stay the same.
 - New switch in the reading settings, "Keep the screen on". Off, the screen goes dark after ten minutes without a touch, as before. On, it stays lit for as long as a book is open. It is saved with your backup.
 - When a book that came from a shared link is cut off, the message now has a Try again button.

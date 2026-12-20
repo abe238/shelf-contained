@@ -104,10 +104,12 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <tr><td>net/Opds.java, net/Feed.java</td><td>Reads an OPDS 1.2 catalog into a plain model. A catalog with a doctype is refused.</td></tr>
 <tr><td>net/Gutenberg.java</td><td>The rules for Project Gutenberg's catalog.</td></tr>
 <tr><td>net/Sources.java</td><td>Saved servers. Logins are encrypted.</td></tr>
-<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then five bundled public roots. The Keystore key and the settings of the network part.</td></tr>
+<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then nine bundled public roots. The Keystore key and the settings of the network part.</td></tr>
 <tr><td>app.js</td><td>Shelf, search, favorites, question card, reader. Offers <code>window.Shelf</code> to online.js.</td></tr>
 <tr><td>online.js</td><td>Book servers, Free books, downloads and the signs on covers.</td></tr>
 <tr><td>backup.js</td><td>The rules for stored data. Pure functions with no DOM and no <code>Native</code>: check a stored value, make a backup, read one, merge one. Loaded before app.js.</td></tr>
+<tr><td>speak.js</td><td>Read aloud. Cuts the chapter text into short pieces at sentence ends and block borders, hands them to <code>Native</code> a few at a time, and turns the pages along by character position. The page tells it when the person goes somewhere (<code>Shelf.read.left</code>), which ends the reading at once, and when the same text has a new layout (<code>Shelf.read.laid</code>), which does not. Loaded after app.js, which offers <code>Shelf.read</code>.</td></tr>
+<tr><td>Speaker.java, SpeechEngine.java, SoundGuard.java, DeviceVoice.java</td><td>Read aloud on the Android side. Speaker holds the session, the stop rules and the choice of a voice, and knows no Android class. It starts nothing unless a book is open and the app is on the screen. SpeechEngine talks to TextToSpeech, and checks before every piece that the voice is still the chosen one and works offline. SoundGuard watches audio focus and the headphones. There are two DeviceVoice classes: the one in <code>app/src/release/java</code> speaks, the one in <code>app/src/debug/java</code> writes files and pretends, so a debug build has no code that plays. <code>speak.test.js</code> and <code>tools/check.sh</code> check both.</td></tr>
 <tr><td>app.css, index.html</td><td>The look and the fixed markup. The app's name comes from <code>{{app}}</code>, which Java fills in from <code>strings.xml</code>.</td></tr>
 </table></div>
 
@@ -125,13 +127,16 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <tr><td><code>load(key)</code></td><td>The stored text, or an empty string when there is none.</td><td></td></tr>
 <tr><td><code>store(key, value)</code></td><td>Nothing. The write is not confirmed.</td><td></td></tr>
 <tr><td><code>room()</code></td><td>The last light reading in lux, or -1.</td><td><code>onLight(lux)</code></td></tr>
+<tr><td><code>speakStart(lang)</code></td><td>The number of the session, or 0 when no book is open or the app is not on the screen. Starts the speech engine and picks an offline voice.</td><td><code>onSpeech({s, ready, max, voice})</code>, or <code>{s, fail: no_engine|no_voice|network_only|engine}</code>, then <code>{s, start: id}</code>, <code>{s, done: id}</code>, <code>{s, err: id}</code> and <code>{s, stopped: why}</code>.</td></tr>
+<tr><td><code>speakSay(session, id, text)</code>, <code>speakStop()</code></td><td>Nothing. A piece is at most <code>max</code> letters. Any stop lets go of the engine.</td><td></td></tr>
+<tr><td><code>chooseVoice()</code>, <code>voiceTip()</code></td><td><code>chooseVoice</code> opens the voice settings of Android, or its settings, and is <code>false</code> when there are none. <code>voiceTip</code> is <code>true</code> from Android 10 on, where the recommended voice app runs.</td><td></td></tr>
 <tr><td><code>light(bright, warm)</code>, <code>fullScreen()</code>, <code>awake(on)</code></td><td>Nothing.</td><td></td></tr>
 <tr><td><code>saveBackup()</code></td><td>Nothing. Asks where to keep the file.</td><td><code>onBackup({chosen: true})</code>, or <code>{saved: false}</code></td></tr>
 <tr><td><code>writeBackup(text)</code></td><td>Nothing. The page makes the text after the place is chosen, because Android may end the app while the person chooses.</td><td><code>onBackup({saved})</code></td></tr>
 <tr><td><code>pickBackup()</code></td><td>Nothing.</td><td><code>onBackup({picked, key})</code>. The page reads the file once from <code>/backup?KEY</code>.</td></tr>
 <tr><td><code>storeAll(places, favs, settings)</code></td><td>true when all three are on the disk. On false the old values are back.</td><td></td></tr>
 <tr><td><code>version()</code></td><td>The version name.</td><td></td></tr>
-<tr><td><code>link(name)</code></td><td>true when the browser opened. Only the names in <code>MainActivity.link</code> work: gutenberg, gutenberg-terms, standard, archive, manybooks, libby, source.</td><td></td></tr>
+<tr><td><code>link(name)</code></td><td>true when the browser opened. Only the names in <code>MainActivity.link</code> work: gutenberg, gutenberg-terms, standard, archive, manybooks, libby, sherpa, source.</td><td></td></tr>
 <tr><td><code>oldWeb()</code></td><td>true below Android 7.1.</td><td></td></tr>
 <tr><td><code>offline()</code></td><td>true or false.</td><td></td></tr>
 <tr><td><code>setOffline(on)</code></td><td>Nothing. Turning it off asks first.</td><td><code>onNet("", {state: "offline", on})</code></td></tr>
@@ -259,10 +264,22 @@ tools/sample.sh                             # builds the sample book again
 <tr><td>Not restored</td><td>"The backup could not be restored. Nothing was changed."</td></tr>
 </table></div>
 
+<h2 id="aloud">Read aloud: two voices, one seam</h2>
+<p>For readers, the guide is <a href="read-aloud.md">read-aloud.md</a>. For the code:</p>
+<ul>
+<li><code>Speaker.Engine</code> is the seam. The voice of the device is one engine, and <code>CloudVoice</code> is another. The page does not know which one speaks.</li>
+<li>The cloud voice is off until a person turns it on, accepts a warning and gives a Google key of their own. When a piece fails, for any reason, the failure is reported when that piece is next to be heard. The voice of the device goes on at its first letter until the next Play, and the page says why once.</li>
+<li>It is the one exception to decisions 1 and 9 below: it connects while a book is open, only between Play and Stop, and only with consent, a key and Offline off. It still goes through <code>net/Fetcher</code>, to <code>texttospeech.googleapis.com</code> only, without redirects, and Offline stops it.</li>
+<li>The key is typed into a native dialog and never passes through the page. It lies encrypted under a Keystore key. It is never logged, put in an address or saved in a backup.</li>
+<li>Characters are counted on the device before a request is sent, per month in Pacific time. Only WaveNet voices are used, so there is one counter. The limit is 3,500,000, can be lowered, and is never above 3,900,000. A brake stops at 120,000 in an hour. A failed request counts too. The page and a restored backup cannot write the counter, the limit or the consent. A paid request is never tried again by itself.</li>
+<li>Clips are kept in <code>files/aloud/&lt;book id&gt;/</code>, named by a hash of the voice and the text, 500 MB in all. They go with the book, or all at once with Delete all clips. A clip that arrives after Stop is still saved.</li>
+<li>No test and no debug build makes a sound, and no test uses a real key.</li>
+</ul>
+
 <h2 id="decisions">Architecture decisions for a new coding agent</h2>
 <p>Read this before you change anything. Each line is a rule of the project.</p>
 <ol>
-<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects.</li>
+<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects. One exception while a book is open: the <a href="#aloud">cloud voice</a>.</li>
 <li>The page never gets a web address from a catalog, and never the origin of a book. It gets opaque handles and hashes. Never add an address to an answer. The one address the page holds is the one a person typed or shared.</li>
 <li>Every book enters through <code>Importer</code>. Never write into <code>books/</code> anywhere else.</li>
 <li>A book's id is the hash of its file. A check mark needs the same source entry. The same title and author alone do not count.</li>
@@ -270,7 +287,7 @@ tools/sample.sh                             # builds the sample book again
 <li>JavaScript and CSS must run in Chrome 60: <code>var</code>, <code>function</code>, no arrow functions, no <code>async</code>, no <code>?.</code>, no CSS grid, no flex <code>gap</code>. Java must run on API 23. The page test runs in a new Chrome and does not catch this. <code>syntax.test.js</code> does.</li>
 <li>Text from outside goes in with <code>textContent</code>. Never <code>innerHTML</code>, except for fixed icons written in the code.</li>
 <li>Every stored offset counts the characters of a chapter without the soft hyphens the app adds. Page numbers change with the size and are never stored.</li>
-<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
+<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. After that, only the <a href="#aloud">cloud voice</a> may connect while the book is open. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
 <li>Network calls and imports return at once and answer later. <code>open(id)</code> and <code>library()</code> answer directly. Never do network work or a long loop inside a bridge method.</li>
 <li>Stored data and backup files are read only through the checks in <code>backup.js</code>. Restore adds and never removes. It is written in one commit or not at all.</li>
 <li><code>MainActivity</code> has no unit tests. A change there needs a check on an emulator.</li>
