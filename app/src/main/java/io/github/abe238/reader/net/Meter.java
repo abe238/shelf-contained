@@ -75,17 +75,20 @@ final class Meter {
             int was = Integer.parseInt(p[0]);
             long n = Long.parseLong(p[1]);
             StringBuilder b = new StringBuilder();
+            boolean ahead = false;
             for (String m : p[2].split(",")) {
                 if (m.isEmpty()) continue;
                 int colon = m.indexOf(':');
-                long at = Math.min(now, Long.parseLong(m.substring(0, colon))), count = Long.parseLong(m.substring(colon + 1));  // Set back: it counts from now.
+                long then = Long.parseLong(m.substring(0, colon)), at = Math.min(now, then), count = Long.parseLong(m.substring(colon + 1));  // Set back: it counts from now.
                 if (count < 0 || count > HOUR) throw new NumberFormatException();
+                if (then > now) ahead = true;
                 if (at >= now - 60) b.append(b.length() == 0 ? "" : ",").append(at).append(':').append(count);
             }
             if (n < 0 || n > MAX || p.length != 3) throw new NumberFormatException();
             minutes = b.toString();
             month = Math.max(was, current);
             if (was >= current) used = n;
+            if (ahead) memory.put(COUNT, month + ";" + used + ";" + minutes);  // So the hour begins now, and not again at every look.
         } catch (RuntimeException damaged) {
             // How much was used is not known any more, so this month is over.
             used = MAX;

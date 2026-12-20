@@ -14,7 +14,9 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
@@ -43,6 +45,52 @@ public class PlatformTest {
                 }
             };
         }
+    }
+
+    /** Settings the way Android keeps them: a write that the disk refuses is in memory all the same. */
+    private static final class Saved implements SharedPreferences, SharedPreferences.Editor {
+        final Map<String, String> all = new HashMap<>();
+        private final Map<String, String> change = new HashMap<>();
+        boolean full;
+
+        @Override public String getString(String key, String other) { return all.containsKey(key) ? all.get(key) : other; }
+        @Override public Editor edit() { change.clear(); return this; }
+        @Override public Editor putString(String key, String value) { change.put(key, value); return this; }
+        @Override public Editor remove(String key) { change.put(key, null); return this; }
+        @Override public boolean commit() {
+            for (Map.Entry<String, String> e : change.entrySet()) if (e.getValue() == null) all.remove(e.getKey()); else all.put(e.getKey(), e.getValue());
+            return !full;
+        }
+
+        @Override public void apply() { throw new AssertionError("nobody would hear that the disk is full"); }
+        @Override public Map<String, ?> getAll() { return all; }
+        @Override public Set<String> getStringSet(String k, Set<String> o) { return o; }
+        @Override public int getInt(String k, int o) { return o; }
+        @Override public long getLong(String k, long o) { return o; }
+        @Override public float getFloat(String k, float o) { return o; }
+        @Override public boolean getBoolean(String k, boolean o) { return o; }
+        @Override public boolean contains(String k) { return all.containsKey(k); }
+        @Override public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
+        @Override public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { }
+        @Override public Editor putStringSet(String k, Set<String> v) { return this; }
+        @Override public Editor putInt(String k, int v) { return this; }
+        @Override public Editor putLong(String k, long v) { return this; }
+        @Override public Editor putFloat(String k, float v) { return this; }
+        @Override public Editor putBoolean(String k, boolean v) { return this; }
+        @Override public Editor clear() { return this; }
+    }
+
+    @Test public void whatTheDiskRefusedIsNotThere() {
+        Saved disk = new Saved();
+        Cloud.Memory m = new Platform.Kept(disk);
+        assertTrue(m.put("limit", "100"));
+        disk.full = true;
+        assertFalse(m.put("limit", "900"));
+        assertFalse(m.put("on", "1"));
+        assertEquals("100", m.get("limit"));
+        assertNull(m.get("on"));
+        assertFalse(m.put("limit", null));
+        assertEquals("100", m.get("limit"));
     }
 
     /** Two of them would count apart and pay twice. */

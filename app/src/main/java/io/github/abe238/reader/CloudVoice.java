@@ -24,8 +24,10 @@ final class CloudVoice implements Speaker.Engine {
         /** How long the clip is, in milliseconds. Zero or less when the player does not know. */
         void started(long ms);
         void done();
-        /** The file is no sound that can be played. */
+        /** The file is no sound that can be played. It is deleted. */
         void broken();
+        /** The player cannot go on, and that says nothing about the file. It stays. */
+        void failed();
     }
 
     /** What else may want the speaker: focus and headphones, with the rules of the voice of the device. Tells Speaker.Events itself. */
@@ -159,15 +161,21 @@ final class CloudVoice implements Speaker.Engine {
                 reading.broken(p.clip);
                 give(p, "damaged");
             }
+
+            @Override public void failed() {
+                if (closed || over) return;
+                over = true;
+                give(p, "player");
+            }
         };
         limit(heard, MARGIN);
-        try { player.play(p.clip, heard); } catch (RuntimeException e) { heard.broken(); }
+        try { player.play(p.clip, heard); } catch (RuntimeException e) { heard.failed(); }
     }
 
-    /** A player that says nothing more would leave the reading silent for good. After this time its clip counts as broken. */
+    /** A player that says nothing more would leave the reading silent for good. After this time the voice of the device goes on. */
     private void limit(Heard heard, long ms) {
         final int mine = ++watch;
-        main.after(ms, () -> { if (mine == watch) heard.broken(); });
+        main.after(ms, () -> { if (mine == watch) heard.failed(); });
     }
 
     private void give(Piece p, String code) {

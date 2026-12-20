@@ -50,7 +50,7 @@ public final class Platform {
      */
     public static synchronized Cloud cloud(Context context, Online online) {
         try {
-            if (cloud == null) cloud = new Cloud(new Kept(context), new Settings(context), new Keys(), Wire.fetcher(context, sockets(context), Online.agent(BuildConfig.VERSION_NAME)),
+            if (cloud == null) cloud = new Cloud(new Kept(context.getSharedPreferences("cloud", Context.MODE_PRIVATE)), new Settings(context), new Keys(), Wire.fetcher(context, sockets(context), Online.agent(BuildConfig.VERSION_NAME)),
                 new File(context.getFilesDir(), "aloud"), Clips.MAX, System::currentTimeMillis, context.getPackageName(), signer(context));
             online.obey(cloud);
             return cloud;
@@ -101,14 +101,20 @@ public final class Platform {
     }
 
     /** What the Google voice keeps. A file of its own, so neither the page nor a backup that is put back can write it. */
-    private static final class Kept implements Cloud.Memory {
+    static final class Kept implements Cloud.Memory {
         private final SharedPreferences saved;
 
-        Kept(Context c) { saved = c.getSharedPreferences("cloud", Context.MODE_PRIVATE); }
+        Kept(SharedPreferences saved) { this.saved = saved; }
 
         @Override public String get(String key) { return saved.getString(key, null); }
 
-        @SuppressLint("ApplySharedPref") @Override public boolean put(String key, String value) { return saved.edit().putString(key, value).commit(); }
+        /** Android keeps the new value in memory even when the disk refused it. Then the old one is put back, as Bridge.storeAll does. */
+        @SuppressLint("ApplySharedPref") @Override public synchronized boolean put(String key, String value) {
+            String old = saved.getString(key, null);
+            if (saved.edit().putString(key, value).commit()) return true;
+            saved.edit().putString(key, old).commit();
+            return false;
+        }
     }
 
     /** AES-GCM with a key that never leaves the Keystore. The sealed form is the 12-byte IV and then the data. */

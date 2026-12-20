@@ -232,7 +232,7 @@ public class CloudVoiceTest {
         assertEquals(Arrays.asList("One."), google.said());
     }
 
-    /** A player that dies without a word: its clip counts as broken after its length and ten seconds, and limits of clips that ended do nothing. */
+    /** A player that dies without a word: the voice of the device goes on after the length of the clip and ten seconds. The clip stays. Limits of clips that ended do nothing. */
     @Test public void aPlayerThatSaysNothingMore() throws Exception {
         CloudVoice v = ready("open en-US-Wavenet-A 1200");
         v.say("0", "One.");
@@ -246,9 +246,14 @@ public class CloudVoiceTest {
         settle();
         assertEquals("start 1", log.get(log.size() - 1));
         main.execute(limits.get(3));
-        until("fallback 1 damaged");
+        until("fallback 1 player");
         settle();
         assertEquals(0, open);
+        dead = false;
+        log.clear();
+        ready("open en-US-Wavenet-A 1200").say("0", "Two.");
+        until("done 0");
+        assertEquals(Arrays.asList("One.", "Two."), google.said());
     }
 
     /** Stop while the main thread has no time: what waits behind the piece on its way is not sent. */
@@ -296,13 +301,19 @@ public class CloudVoiceTest {
         v.close();
     }
 
-    @Test public void aPlayerThatThrowsIsABrokenClip() throws Exception {
+    /** It says nothing about the file, so the clip that was paid for stays, and the next Play has it. */
+    @Test public void aPlayerThatThrowsLeavesTheClip() throws Exception {
         CloudVoice v = ready("open en-US-Wavenet-A 1200");
         throwing = true;
         sayAll(v);
-        until("fallback 0 damaged");
+        until("fallback 0 player");
         settle();
         assertEquals(0, open);
+        throwing = false;
+        log.clear();
+        ready("open en-US-Wavenet-A 1200").say("0", "One.");
+        until("done 0");
+        assertEquals(1, java.util.Collections.frequency(google.said(), "One."));
     }
 
     /** Both folders have the same class, and only the one of the release may play. */

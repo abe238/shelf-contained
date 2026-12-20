@@ -179,7 +179,21 @@ public class CloudTest {
             };
             assertEquals(what.equals("switch") ? "offline" : what, clip(r, "text"));
             assertEquals(Collections.emptyList(), g.said());
+            assertEquals(what + ": nothing went out, so nothing is counted", 0, used());
         }
+    }
+
+    /** After Delete all clips the sound can be asked for again, also of a clip that could not be played. */
+    @Test public void clearForgetsWhatWasBroken() throws Exception {
+        Cloud.Reading r = reading();
+        Heard h = new Heard();
+        r.clip("x", h);
+        h.next();
+        r.broken(h.file);
+        assertEquals("damaged", clip(reading(), "x"));
+        g.cloud.clear(() -> { });
+        assertEquals("x", clip(reading(), "x"));
+        assertEquals(2, g.said().size());
     }
 
     /** A book is removed while its last piece is still on its way, and another book is read by now. */

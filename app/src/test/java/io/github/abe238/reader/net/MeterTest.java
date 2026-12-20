@@ -84,6 +84,18 @@ public class MeterTest {
         assertEquals("", meter().take(1));
     }
 
+    /** The whole brake was used on a clock that was a day ahead. Nothing can be counted until it ends, so it has to end by itself. */
+    @Test public void aClockSetBackBlocksForAnHourAtMost() {
+        assertEquals("", meter().take(120000));
+        now -= 86400000;
+        assertEquals("brake", meter().take(1));
+        now += 59 * 60000;
+        assertEquals("brake", meter().take(1));
+        now += 2 * 60000;
+        assertEquals("", meter().take(120000));
+        assertEquals(240000, meter().used());
+    }
+
     @Test public void theLimitOnlyGoesDown() {
         meter().limit(99999999);
         assertEquals(3900000, meter().limit());

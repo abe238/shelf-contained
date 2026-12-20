@@ -18,7 +18,7 @@ final class ClipPlayer implements CloudVoice.Player {
             r.setDataSource(in.getFD());
             ms = Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
         } catch (Exception e) {
-            heard.broken();
+            if (clip.isFile()) heard.broken(); else heard.failed();
             return;
         } finally {
             try { r.release(); } catch (Exception ignored) { }

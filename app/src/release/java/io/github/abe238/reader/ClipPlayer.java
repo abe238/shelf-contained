@@ -24,7 +24,7 @@ class ClipPlayer implements CloudVoice.Player {
                 ms = p.getDuration();
             } catch (RuntimeException e) {  // Nobody else would hear of it here.
                 close();
-                heard.broken();
+                heard.failed();
                 return;
             }
             heard.started(ms);
@@ -37,25 +37,33 @@ class ClipPlayer implements CloudVoice.Player {
         p.setOnErrorListener((x, what, extra) -> {
             if (now == p) {
                 close();
-                heard.broken();
+                // The service that plays has died, or the file could not be read. Every other error is about the sound in the file.
+                if (what == MediaPlayer.MEDIA_ERROR_SERVER_DIED || extra == MediaPlayer.MEDIA_ERROR_IO || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT) heard.failed(); else heard.broken();
             }
             return true;  // Otherwise Android reports the end of the clip as well.
         });
         try (FileInputStream in = new FileInputStream(clip)) {
+            try {
+                p.setDataSource(in.getFD());
+            } catch (IOException e) {
+                close();
+                heard.broken();
+                return;
+            }
             AudioAttributes.Builder a = new AudioAttributes.Builder();
             a.setUsage(AudioAttributes.USAGE_MEDIA);
             a.setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
             p.setAudioAttributes(a.build());
-            p.setDataSource(in.getFD());
             p.prepareAsync();
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {  // The file is gone, or the player refuses.
             close();
-            heard.broken();
+            heard.failed();
         }
     }
 
     @Override public void close() {
-        if (now != null) now.release();
+        MediaPlayer p = now;
         now = null;
+        if (p != null) try { p.release(); } catch (RuntimeException ignored) { }
     }
 }
