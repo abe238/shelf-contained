@@ -87,4 +87,70 @@ public class ShelfTest {
         assertEquals(OLD_BYTES, new String(java.nio.file.Files.readAllBytes(new File(plain, "shelf.json").toPath()), "UTF-8"));
         assertEquals(OLD_BYTES, new JSONObject().put("books", s.json()).toString());
     }
+
+    // ---- PDFs: books/ID.pdf, and "kind" on the list for them only
+
+    private static final String P = "00000000000000b1";
+
+    private Shelf.Entry pdf() throws Exception {
+        Shelf.Entry e = entry(P, "Field Guide", 99);
+        e.pdf = true;
+        Books.write(shelf.pdfFile(P), "%PDF-1.4 not opened here".getBytes());
+        Books.write(shelf.coverFile(P), new byte[4]);
+        shelf.put(e);
+        return e;
+    }
+
+    @Test public void kindIsWrittenForPdfsOnly() throws Exception {
+        pdf();
+        org.json.JSONArray l = shelf.json();
+        assertEquals(3, l.length());
+        assertFalse(l.getJSONObject(0).has("kind") || l.getJSONObject(1).has("kind"));
+        assertEquals("pdf", l.getJSONObject(2).getString("kind"));
+        assertEquals("pdf", shelf.page().getJSONObject(2).getString("kind"));
+        Shelf s = again();  // As after a restart.
+        assertTrue(s.get(P).pdf);
+        assertFalse(s.get(a).pdf);
+        assertEquals(new File(dir.getRoot(), "books/" + P + ".pdf"), s.bookFile(P));
+        assertEquals(new File(dir.getRoot(), "books/" + a + ".epub"), s.bookFile(a));
+    }
+
+    @Test public void aPdfListedWithoutItsFileIsNotShown() throws Exception {
+        pdf();
+        assertTrue(shelf.pdfFile(P).delete());
+        assertNull(again().get(P));
+        assertNotNull(again().get(a));
+    }
+
+    @Test public void removesAPdfWithItsCoverAndForGood() throws Exception {
+        pdf();
+        assertTrue(shelf.remove(P));
+        assertFalse(shelf.remove(P));
+        assertEquals(sorted(a + ".epub", b + ".epub"), sorted(new File(dir.getRoot(), "books")));
+        assertEquals(sorted(a + ".jpg", b + ".jpg"), sorted(new File(dir.getRoot(), "covers")));
+        assertNull(again().get(P));
+        assertFalse(again().recover());
+    }
+
+    private static java.util.List<String> sorted(String... n) { java.util.List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(n)); java.util.Collections.sort(l); return l; }
+    private static java.util.List<String> sorted(File d) { return sorted(d.list()); }
+
+    @Test public void findsAPdfAgainWithoutOpeningIt() throws Exception {
+        pdf();
+        Books.write(new File(dir.getRoot(), "shelf.json"), "{\"books\":[{\"id".getBytes());
+        Books.write(new File(dir.getRoot(), "books/notes.pdf"), new byte[3]);
+        String q = "00000000000000b2";  // A PDF is never opened, even when what it holds is an EPUB.
+        new Books("An EPUB in disguise", "X").file(new File(dir.getRoot(), "books/" + q + ".pdf"));
+        Shelf s = again();
+        assertNull(s.get(P));
+        assertTrue(s.recover());
+        assertEquals("Untitled", s.get(q).title);
+        assertFalse(s.recover());
+        assertTrue(s.get(P).pdf);
+        assertEquals("Untitled", s.get(P).title);  // Nothing opens a PDF here, so there is no title to find.
+        assertTrue(s.get(P).cover);
+        assertEquals(P + ".pdf", s.bookFile(P).getName());
+                assertEquals(4, again().json().length());
+        assertEquals(2, again().json().toString().split("\"kind\":\"pdf\"", -1).length - 1);
+    }
 }

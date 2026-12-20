@@ -13,16 +13,17 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The books on this tablet: books/ID.epub, covers/ID.jpg and a list of them in shelf.json. Only Importer adds to it. */
+/** The books on this tablet: books/ID.epub (books/ID.pdf for a PDF), covers/ID.jpg and a list of them in shelf.json. Only Importer adds to it. */
 final class Shelf {
     static final class Entry {
         String id = "", title = "", author = "", origin = "";
-        boolean cover;
+        boolean cover, pdf;
         long size, added;
 
         JSONObject json() throws JSONException {
-            return new JSONObject().put("id", id).put("title", title).put("author", author).put("cover", cover)
+            JSONObject o = new JSONObject().put("id", id).put("title", title).put("author", author).put("cover", cover)
                 .put("size", size).put("added", added).put("origin", origin);
+            return pdf ? o.put("kind", "pdf") : o;  // Only a PDF says what it is, so a list without PDFs is what version 1.1 wrote.
         }
     }
 
@@ -49,13 +50,17 @@ final class Shelf {
                 e.size = o.optLong("size");
                 e.added = o.optLong("added");
                 e.origin = o.optString("origin");
-                if (isId(e.id) && bookFile(e.id).isFile()) keep(e);
+                e.pdf = "pdf".equals(o.optString("kind"));
+                if (isId(e.id) && (e.pdf ? pdfFile(e.id) : epubFile(e.id)).isFile()) keep(e);
             }
         } catch (IOException | JSONException gone) { }  // recover() finds the books again.
     }
 
     static boolean isId(String id) { return id != null && id.matches("[0-9a-f]{16}"); }
-    File bookFile(String id) { return new File(books, id + ".epub"); }
+    private File epubFile(String id) { return new File(books, id + ".epub"); }
+    File pdfFile(String id) { return new File(books, id + ".pdf"); }
+    /** The file of a book on the list, or the place where an EPUB of this id would go. */
+    synchronized File bookFile(String id) { Entry e = entries.get(id); return e != null && e.pdf ? pdfFile(id) : epubFile(id); }
     File coverFile(String id) { return new File(covers, id + ".jpg"); }
 
     private void keep(Entry e) { entries.put(e.id, e); newest = Math.max(newest, e.added); }
@@ -101,19 +106,21 @@ final class Shelf {
         return true;
     }
 
-    /** Books that are in the folder but not on the list, after a crash or a damaged list. True when there were any. */
+    /** Books that are in the folder but not on the list, after a crash or a damaged list. True when there were any. A PDF is never opened here, so it comes back as Untitled. */
     boolean recover() {
         File[] all = books.listFiles();
         boolean news = false;
         if (all != null) for (File f : all) {
-            String id = f.getName().replace(".epub", "");
-            if (!isId(id) || !f.equals(bookFile(id)) || get(id) != null) continue;
+            boolean pdf = f.getName().endsWith(".pdf");
+            String id = f.getName().replace(pdf ? ".pdf" : ".epub", "");
+            if (!isId(id) || !f.equals(pdf ? pdfFile(id) : epubFile(id)) || get(id) != null) continue;
             Entry e = new Entry();
             e.id = id;
+            e.pdf = pdf;
             e.size = f.length();
             e.added = f.lastModified();
             e.cover = coverFile(id).isFile();
-            try (Epub b = new Epub(f)) { e.title = b.title; e.author = b.author; } catch (Throwable broken) { }
+            if (!pdf) try (Epub b = new Epub(f)) { e.title = b.title; e.author = b.author; } catch (Throwable broken) { }
             if (e.title.isEmpty()) e.title = "Untitled";
             try { put(e); news = true; } catch (IOException full) { return news; }
         }
