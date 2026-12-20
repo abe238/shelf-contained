@@ -107,9 +107,19 @@ The **Free books** tab searches [Project Gutenberg](https://www.gutenberg.org/) 
 
 On a book's page on one of those sites, tap EPUB or EPUB3. Then open the download with Shelf Contained.
 
+## Read aloud
+
+Eyes tired? Tap **Play** in a book and the tablet reads it to you, turning the pages as it goes.
+
+- **Out of the box:** the voice that is already on your device. Free, offline, occasionally a robot.
+- **Less robot:** on Android 10 or newer, add [SherpaTTS](https://f-droid.org/packages/org.woheller69.ttsengine/) from F-Droid. Also free, also offline.
+- **Fancy:** a Google Cloud voice with your own key. Off until you turn it on. The text of the book goes to Google while it reads, and past the free amount Google charges you.
+
+Every step, the free amounts and the off switch: [docs/read-aloud.md](docs/read-aloud.md).
+
 ## Backup
 
-Tap the **i** at the top of the library. **Save a backup** writes one file with your reading places, bookmarks, highlights, favorites and settings. **Restore a backup** adds what is in the file to what is on the device, and removes nothing. A place comes back when the same book file is on the shelf. The file does not hold books, book servers or logins, and it is not encrypted.
+Tap the **i** at the top of the library. **Save a backup** writes one file with your reading places, bookmarks, highlights, favorites and settings. **Restore a backup** adds what is in the file to what is on the device, and removes nothing. A place comes back when the same book file is on the shelf. The file does not hold books, book servers, logins or a Google key, and it is not encrypted.
 
 ## Offline
 
