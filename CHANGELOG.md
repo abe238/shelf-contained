@@ -1,13 +1,10 @@
 # Changes
 
-## Next
-
-- New switch in the reading settings, "Keep the screen on". Off, the screen goes dark after ten minutes without a touch, as before. On, it stays lit for as long as a book is open. It is saved with your backup.
-- When a book that came from a shared link is cut off, the message now has a Try again button.
-
 ## 1.1.1
 
 - Adds very large MOBI and AZW3 books faster on old devices. On an Android 6 tablet the complete works of Shakespeare took 60 seconds as a MOBI file, and now take 19. The text, reading places, bookmarks and highlights stay the same.
+- New switch in the reading settings, "Keep the screen on". Off, the screen goes dark after ten minutes without a touch, as before. On, it stays lit for as long as a book is open. It is saved with your backup.
+- When a book that came from a shared link is cut off, the message now has a Try again button.
 
 ## 1.1.0
 
