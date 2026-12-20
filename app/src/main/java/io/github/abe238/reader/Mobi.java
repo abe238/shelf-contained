@@ -594,8 +594,9 @@ final class Mobi implements Closeable {
     /** Every place that something points at, and the contents list. */
     private void find() {
         final TreeSet<Integer> all = new TreeSet<>();
+        final Matcher m = link("");
         for (int[] p : parts) tags(bytes(p), t -> {
-            if (all.size() < MAX_TARGETS) for (Matcher m = link(t); m.find(); ) all.add(target(m));
+            if ((kf8 ? t.contains("kindle:pos:") : t.indexOf('=') > 0) && all.size() < MAX_TARGETS) for (m.reset(t); m.find(); ) all.add(target(m));
             return "";
         });
         try { contents(); } catch (IOException | RuntimeException x) { toc.clear(); names.clear(); }  // Damaged, or not there.
@@ -689,6 +690,19 @@ final class Mobi implements Closeable {
 
     private final Map<Integer, String> wraps = new HashMap<>();  // By number of the drawing: the picture that it wraps, or an empty string.
 
+    private final Map<String, String> plain = new HashMap<>();
+    private final Matcher aid = AID.matcher(""), outer = OUTER.matcher("");
+
+    /** What becomes of a tag. Android 6 takes long to make a Matcher, and a book can hold 350,000 tags, so the answer for a tag without a value is kept. */
+    private String tag(String t) {
+        if (t.indexOf('=') >= 0) return !kf8 && outer.reset(t).matches() ? "" : rewrite(t);
+        String s = plain.get(t);
+        if (s != null) return s;
+        s = !kf8 && outer.reset(t).matches() ? "" : CLOSE.matcher(t).matches() ? t + "\n" : rewrite(t);  // Often nothing stands between two paragraphs, and search would join their words.
+        if (t.length() < 20 && plain.size() < 1000) plain.put(t, s);
+        return s;
+    }
+
     private String rewrite(String t) {
         StringBuffer b = new StringBuffer();
         if (!kf8) {
@@ -707,7 +721,7 @@ final class Mobi implements Closeable {
             String side = m.group(1);
             return ALIGN.matcher(s.replaceFirst("$1text-align:" + side + ";")).replaceFirst("");
         }
-        if (t.indexOf("aid=") > 0) t = AID.matcher(t).replaceFirst("");
+        if (t.indexOf("aid=") > 0) t = aid.reset(t).replaceFirst("");
         if (!t.contains("kindle:")) return t;
         Matcher m = POS.matcher(t);
         while (m.find()) m.appendReplacement(b, place(target(m)));
@@ -773,7 +787,8 @@ final class Mobi implements Closeable {
             b.append(s, done, p).append("<span id=\"fp").append(targets[k]).append("\"></span>");  // A link would end the link around it.
             done = p;
         }
-        s = tags(b.append(s, done, s.length()).toString(), t -> !kf8 && OUTER.matcher(t).matches() ? "" : CLOSE.matcher(t).matches() ? t + "\n" : rewrite(t));  // Often nothing stands between two paragraphs, and search would join their words.
+        s = tags(b.append(s, done, s.length()).toString(), this::tag);
+        aid.reset(""); outer.reset("");  // They would hold on to the last tag, and in a damaged book that can be megabytes.
         s = letters(new String(s.getBytes(StandardCharsets.ISO_8859_1), enc).replace("\0", ""));
         return kf8 ? s.replaceFirst("^\\s*<\\?xml[^>]*\\?>", "") : "<html><head><title></title></head><body>" + s + "</body></html>";
     }

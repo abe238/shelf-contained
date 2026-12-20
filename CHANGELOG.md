@@ -1,5 +1,9 @@
 # Changes
 
+## 1.1.1
+
+- Adds very large MOBI and AZW3 books faster on old devices. On an Android 6 tablet the complete works of Shakespeare took 60 seconds as a MOBI file, and now take 19. The text, reading places, bookmarks and highlights stay the same.
+
 ## 1.1.0
 
 - Reads MOBI, PRC, AZW and AZW3 books without copy protection. The app turns each one into an EPUB on your device, once, when you add it.
