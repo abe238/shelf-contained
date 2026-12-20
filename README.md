@@ -1,8 +1,6 @@
 <p align="center"><img src="docs/media/hero.png" alt="Shelf Contained: a digital fast, with books. Three tablets: a free book search, the library, and reading at night." width="100%"></p>
 
-<h3 align="center">Your old tablet wants a job. Give it one.</h3>
-
-<p align="center">A free, open-source e-reader for the Android gathering dust in your drawer.<br>
+<p align="center"><b>A free, open-source e-reader for the Android gathering dust in your drawer.</b><br>
 Load it with books. Tap <b>Offline</b>. Go read somewhere without a feed.</p>
 
 <p align="center">
