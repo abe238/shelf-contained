@@ -353,4 +353,13 @@ public class MobiTest {
         assertEquals("Last", b.toc.get(1).title);
         b.close();
     }
+
+    /** The answer for a tag without a value is kept, so the second one of each must come out like the first. */
+    @Test public void aTagThatComesAgainIsTreatedTheSame() throws Exception {
+        String line = "<P>One<br></br>two<BR/>three</P><mbp:nu>four</mbp:nu><body><i>five</i></body>";
+        Epub b = open(new Kindles().old("<html><body>" + line + line + "</body></html>"));
+        String want = "<P>One<br>\n</br>two<BR/>\nthree</P>\nfour<i>five</i>";
+        assertEquals("<html><head><title></title></head><body>" + want + want + "</body></html>", b.text("part1.html"));
+        b.close();
+    }
 }
