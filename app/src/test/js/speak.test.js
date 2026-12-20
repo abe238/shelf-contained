@@ -207,7 +207,8 @@ const ids = w => w.said.map(x => x.id);
   const PLAYS = /\.(speak|playEarcon|playSilence|playSilentUtterance)\(|MediaPlayer|AudioTrack|SoundPool|ToneGenerator|RingtoneManager|AsyncPlayer|MediaSession|AAudio|Vibrator/, root = path.join(__dirname, '../..');
   const plays = set => walk(path.join(root, set, 'java')).filter(f => PLAYS.test(code(fs.readFileSync(f, 'utf8')))).map(f => path.basename(f)), names = set => walk(path.join(root, set, 'java')).map(f => path.basename(f)).sort();
   eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release').sort(), ['ClipPlayer.java', 'DeviceVoice.java'], 'and two classes in the release');
-  eq(names('debug'), names('release'), 'each class of one build has its twin in the other'); assert(walk(path.join(root, 'main', 'java')).length > 20, 'the folders are where this test looks');
+  const PDF = ['PdfFiles.java', 'PdfHooks.java', 'PdfTest.java']; // The test screen for PDFs is only in the debug build.
+  eq(names('debug').filter(f => !PDF.includes(f)), names('release'), 'each other class of one build has its twin in the other'); assert(walk(path.join(root, 'main', 'java')).length > 20, 'the folders are where this test looks');
   const quiet = fs.readFileSync(walk(path.join(root, 'debug', 'java')).find(f => /DeviceVoice/.test(f)), 'utf8'); assert(/synthesizeToFile\(/.test(code(quiet)), 'the debug one writes files');
   const wire = set => fs.readFileSync(walk(path.join(root, set, 'java')).find(f => /Wire/.test(f)), 'utf8'); assert(/https:\/\/localhost:8443/.test(wire('debug')) && !/localhost|dial|fake/.test(wire('release')), 'a debug build cannot reach Google, and a release knows nothing of the server for tests');
   const assets = fs.readdirSync(path.join(main, 'assets')).filter(f => /\.(js|html)$/.test(f)).map(f => fs.readFileSync(path.join(main, 'assets', f), 'utf8'));
