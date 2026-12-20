@@ -6,7 +6,7 @@
 - While a book reads aloud, a line at the top says so. Tap it to stop.
 - Play stays in the same place when the Voices button appears.
 - The page turns in the middle of a sentence that runs over to the next page. The moment is an estimate from the speed of the voice.
-- The Voices card says when a voice works already, and how to get back from the voice settings of Android.
+- The Voices card says when a voice works already, and how to get back from the voice settings of Android. On Android 9 and older it has no Choose voice button once a voice works, and says where to change the voice.
 
 ## 1.2.0
 

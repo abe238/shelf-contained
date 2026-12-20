@@ -202,15 +202,16 @@ var Speak = (function () {
 
   // ---------------------------------------------------------------- the page
   if (typeof window !== 'undefined' && window.Shelf && Shelf.read) {
-    var $ = Shelf.$, btn = $('listen'), icon = btn.firstElementChild.firstElementChild, langNow = '', state = '', card = null, works = false; // works: a voice has spoken since the app started.
+    var $ = Shelf.$, btn = $('listen'), icon = btn.firstElementChild.firstElementChild, langNow = '', state = '', card = null, works = false; // works: a voice of the device has spoken since the app started.
     var TIP = 'Robot voice? Get a better one, free and offline: 1. Install SherpaTTS from F-Droid. 2. Open it once so it can grab a voice. 3. Tap Choose voice below, then pick SherpaTTS.';
     var OFF = 'Reading aloud is off.';
     // The Voices card: what Play is doing, then the way to a better voice. Android 10 is the oldest that SherpaTTS runs on.
     function voices(text) {
-      var tip = Native.voiceTip(), b = [{ label: 'Choose voice', main: !works, go: function () { if (!Native.chooseVoice()) Shelf.card({ text: 'This device has no settings for voices that the app can open.' }); } }];
+      // An older device has one engine and nothing to choose once it speaks, and the settings of Android there are a window without a way out that people see.
+      var tip = Native.voiceTip(), set = works && !tip, b = set ? [] : [{ label: 'Choose voice', main: !works, go: function () { if (!Native.chooseVoice()) Shelf.card({ text: 'This device has no settings for voices that the app can open.' }); } }];
       if (tip) b.push({ label: 'F-Droid', go: function () { if (!Native.link('sherpa')) Shelf.card({ text: 'This device has no browser to open the website.' }); } });
       b.push({ label: 'Google Cloud voice', go: function () { google(); return true; } });
-      var full = function (t) { return 'Voices\n' + t + (works ? '\n\nA voice works on this device already. You do not have to choose one.' : '') + (tip ? '\n\n' + TIP : '') + '\n\nChoose voice opens the settings of Android. The Back button of your device brings you here again.'; };
+      var full = function (t) { return 'Voices\n' + t + (works ? '\n\nA voice works on this device already. ' + (set ? 'To change it, open the settings of Android, then Accessibility, then Text-to-speech output.' : 'You do not have to choose one.') : '') + (tip ? '\n\n' + TIP : '') + (set ? '' : '\n\nChoose voice opens the settings of Android. The Back button of your device brings you here again.'); };
       card = Shelf.card({ text: full(text), stack: true, buttons: b.concat({ label: 'Close', main: works }) }); card.now = function (t) { card.say(full(t)); };
     }
     // The card of the Google voice. Its buttons only open windows of Android, and what is decided there comes back as onGoogle(). The package name and the SHA-1 show before there is a key, because the key is made with them.
@@ -238,7 +239,7 @@ var Speak = (function () {
           $('voices').hidden = false; if (card && card.open()) card.now(state); // From the first Play on.
         },
         say: function (t, code) { if (/^no_|^network/.test(code)) { works = false; voices(t); } else Shelf.card({ text: t }); },
-        awake: function (cloud) { works = true; if (cloud) pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
+        awake: function (cloud) { if (!cloud) works = true; else pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });
     btn.onclick = $('wait').onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid;
