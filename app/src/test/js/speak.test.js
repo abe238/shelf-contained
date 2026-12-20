@@ -113,6 +113,9 @@ const ids = w => w.said.map(x => x.id);
   w = world(); w.ready(); w.ev({ start: '1:0' }); eq(w.timers.length, 0, 'a sentence that stays on its page'); w.ev({ start: '1:1' }); eq(w.timers.map(x => x.ms), [(PAGE - pieces[1].a) * 65], 'when its letters reach the next page');
   fire(w); eq([w.turned, w.timers.length, w.playing], [[1], 0, true], 'the page turns while it is spoken'); w.c.laid(); eq(w.page, 1, 'and a new layout does not turn it back');
   w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, 'It has some sentences in it, and each one is short enough.', 'the next Play starts that sentence again');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.ev({ done: '1:1' }); eq(w.timers.length, 0, 'a sentence that is over turns nothing any more');
+  // Smaller pages in the middle of the sentence: every page comes, one after the other, and none is skipped.
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); { let size = 10; const at = o => Math.floor(o / size); w.pageOf = at; w.env.page.edge = () => (w.page + 1) * size; w.c.laid(); w.turned.length = 0; while (w.timers.length) fire(w); eq(w.turned, [2, 3, 4, 5, 6, 7], 'a new layout plans the turns again'); }
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); eq(w.timers.length, 0, 'a stop calls the turn off');
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.c.left(); eq(w.timers.length, 0, 'so does a page that is turned by hand');
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.clock += 58 * 100; w.ev({ start: '1:2' }); w.ev({ start: '1:3' }); assert(w.timers.length === 0 || w.timers[0].ms > 0, 'never in the past');

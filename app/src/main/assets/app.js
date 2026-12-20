@@ -437,10 +437,12 @@
     s.webkitColumnWidth = s.columnWidth = colW + 'px'; s.webkitColumnGap = s.columnGap = W - colW + 'px';
     s.font = set.size + 'px/' + lh + 'px ' + set.font + ', serif';
   }
-  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); blocks = []; gather($('c')); }
+  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); regather(); }
   // Only the pages near this one are painted. Chrome sorts all that is painted again at every change, and in a chapter of 190 pages that took an old tablet two seconds for each turn or tap.
   // What is hidden keeps its place, so no text moves and every position can still be asked for. A chapter that is one single block is painted whole, as before.
-  var NEAR = 2, blocks = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
+  // A screen reader can go through the whole chapter in one go, so nothing is hidden while one is on.
+  var NEAR = 2, allShown = false, blocks = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
+  function regather() { blocks = []; allShown = !!Native.exploring(); gather($('c')); }
   function gather(box) { // The blocks that hold no other block, with the first and the last page of each.
     var from = $('c').getBoundingClientRect().left;
     [].forEach.call(box.children, function (e) {
@@ -448,7 +450,7 @@
       var r = e.getBoundingClientRect(); blocks.push({ e: e, a: Math.floor((r.left - from + 1) / W), b: Math.floor((r.right - from - 1) / W), far: e.classList.contains('far') });
     });
   }
-  function near() { blocks.forEach(function (x) { var far = x.b < page - NEAR || x.a > page + NEAR; if (far !== x.far) x.e.classList.toggle('far', x.far = far); }); }
+  function near() { blocks.forEach(function (x) { var far = !allShown && (x.b < page - NEAR || x.a > page + NEAR); if (far !== x.far) x.e.classList.toggle('far', x.far = far); }); }
   function go(p, animate) {
     page = Math.max(0, Math.min(pages - 1, p)); near();
     $('c').className = animate ? 'turn' : '';
@@ -464,6 +466,8 @@
       w.forEach(function (i) { i.onload = i.onerror = function () { if (!--n) { clearTimeout(t); done(); } }; });
     });
   }
+  // A picture that comes late moves the blocks after it, whoever waits for it. Without this, text that moved to this page could stay hidden.
+  ['load', 'error'].forEach(function (n) { $('c').addEventListener(n, function () { if (book && !busy) { regather(); near(); } }, true); });
   function fitImages() {
     [].forEach.call($('c').querySelectorAll('img,svg'), function (i) {
       i.style.maxHeight = H - 4 + 'px';

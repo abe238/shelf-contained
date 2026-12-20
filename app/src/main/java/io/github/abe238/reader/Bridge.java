@@ -75,6 +75,12 @@ final class Bridge {
 
     // ---- settings and the screen
 
+    /** Whether a screen reader such as TalkBack is on. */
+    @JavascriptInterface public boolean exploring() {
+        android.view.accessibility.AccessibilityManager m = (android.view.accessibility.AccessibilityManager) app.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+        return m != null && m.isTouchExplorationEnabled();
+    }
+
     @JavascriptInterface public String load(String key) { return app.prefs.getString("s:" + key, ""); }
     @JavascriptInterface public void store(String key, String value) {
         app.prefs.edit().putString("s:" + key, value).apply();

@@ -190,12 +190,13 @@ var Speak = (function () {
       var k;
       if (e.start) { if ((k = piece(e.start)) > s.heard) started(k); } // A late one would turn the page back.
       else if (e.done && (k = piece(e.done)) >= 0) {
+        if (k === s.heard) still();
         if (k > s.heard) started(k); // Some engines say nothing about the start of a short piece.
         if (k === s.pieces.length - 1) calm(over); // pump() has asked for more already, so there is none.
       }
     }
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
-    function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) follow(s.spot); if (f) f(); }
+    function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) { follow(s.spot); if (s.heard >= 0) ahead(s.heard, s.since); } if (f) f(); } // The end of the page is somewhere else now.
     return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: left, laid: laid };
   }
 
@@ -224,7 +225,7 @@ var Speak = (function () {
         '\n\nTo make a key for this app only, give Google these two:\nPackage name: ' + g.app + '\nSHA-1: ' + (g.cert || 'Android does not tell.') });
     }
     window.onGoogle = function () { if (mine && mine.open()) google(); };
-    function pill(t) { $('wait').lastElementChild.textContent = t; $('wait').hidden = !t; } // At the top of the page while it reads, so one tap stops it and the bars can stay away.
+    function pill(t) { $('wait').lastElementChild.textContent = t; $('wait').setAttribute('aria-label', 'Stop. ' + t); $('wait').hidden = !t; } // At the top of the page while it reads, so one tap stops it and the bars can stay away.
     var c = controller({
       wait: function (ms, f) { var t = setTimeout(f, ms); return function () { clearTimeout(t); }; }, time: function () { return Date.now(); },
       native: { start: function (l, device) { langNow = l; return Native.speakStart(l, device); }, say: function (n, id, t) { Native.speakSay(n, id, t); }, stop: function () { Native.speakStop(); } },
@@ -236,7 +237,7 @@ var Speak = (function () {
           pill(on ? waiting ? state : 'Reading aloud' : ''); Shelf.speak(waiting ? state : '');
           $('voices').hidden = false; if (card && card.open()) card.now(state); // From the first Play on.
         },
-        say: function (t, code) { if (/^no_|^network/.test(code)) voices(t); else Shelf.card({ text: t }); },
+        say: function (t, code) { if (/^no_|^network/.test(code)) { works = false; voices(t); } else Shelf.card({ text: t }); },
         awake: function (cloud) { works = true; if (cloud) pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });

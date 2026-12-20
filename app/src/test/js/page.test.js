@@ -19,6 +19,7 @@ function standIn() {
     sources: () => JSON.stringify(T.servers), removeSource: i => { T.servers = T.servers.filter(x => x.id !== i); return true; },
     addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => !T.bare, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
     speakStart: (l, device) => { T.spoke = []; T.lang = l; T.device = device; return T.session = (T.session || 0) + 1; }, speakSay: (n, id, t) => { T.spoke.push({ n, id, t }); }, speakStop: () => { T.stopped = (T.stopped || 0) + 1; }, voiceTip: () => !T.old, chooseVoice: () => !T.bare,
+    exploring: () => !!T.explore,
     google: () => JSON.stringify(Object.assign({ on: false, key: false, used: 0, limit: 3500000, max: 3900000, size: 0, app: 'io.github.abe238.reader', cert: Array(20).fill('AB').join(':') }, T.google)), googleUsed: () => T.google.used,
     library: () => JSON.stringify({ books: T.books, busy: !!T.busy }), offline: () => T.off, setOffline: on => { T.off = on; localStorage.off = on ? '1' : ''; if (window.onNet) onNet('', { state: 'offline', on }); },
     removeBook: id => { T.books = T.books.filter(b => b.id !== id); T.save(); return true; },
@@ -410,6 +411,9 @@ function standIn() {
     const few = async what => { const [all, seen, lost] = await painted(); is(all === 400 && seen > 0 && seen < 100 && lost === 0, what + ': ' + [all, seen, lost]); };
     await few('the first page'); for (let i = 0; i < 5; i++) await js(`${id('next')}.onclick()`); await nap(300); await few('five pages on'); const far = await st();
     await js(`(() => { const s = ${id('seek')}; s.value = 400; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()`); await nap(500); await few('a jump'); is((await st()).page !== far.page, 'the jump moved');
+    // A picture that comes late and that nobody waits for pushes the text pages away. No text on the page may stay hidden.
+    await js(`(() => { const i = new Image(); i.style.cssText = 'display:block;height:500px'; const p = document.querySelectorAll('#c p')[0]; p.parentNode.insertBefore(i, p); for (let k = 0; k < 6; k++) { const d = i.cloneNode(); p.parentNode.insertBefore(d, p); } i.src = '/book/x/late.svg'; })()`); await nap(600); await few('a late picture');
+    await js('T.explore = true'); await size(640, 360); await nap(500); same((await painted())[1], 400, 'a screen reader gets the whole chapter'); await js('T.explore = false'); await size(480, 768); await nap(500);
     await size(640, 360); await nap(500); await few('a turned screen'); await size(480, 768); await nap(500);
     parts['a.html'] = undefined; await reopen(); await js(`${listen}.click()`); await at(240, 400); await tap(id('voices')); const BACK = '\n\nChoose voice opens the settings of Android. The Back button of your device brings you here again.'; same(await js(`${id('card')}.firstChild.textContent`), 'Voices\nGetting the voice ready\u2026\n\n' + TIP + BACK, 'the state, the tip and the way back');
     const mainly = () => js(`[...document.querySelectorAll('#card button.yes')].map(b => b.textContent)`); same(await mainly(), ['Choose voice'], 'a voice has to be chosen while none has spoken');
