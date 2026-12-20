@@ -1,5 +1,10 @@
 # Changes
 
+## Next
+
+- New switch in the reading settings, "Keep the screen on". Off, the screen goes dark after ten minutes without a touch, as before. On, it stays lit for as long as a book is open. It is saved with your backup.
+- When a book that came from a shared link is cut off, the message now has a Try again button.
+
 ## 1.1.0
 
 - Reads MOBI, PRC, AZW and AZW3 books without copy protection. The app turns each one into an EPUB on your device, once, when you add it.
