@@ -24,7 +24,11 @@ final class Bridge {
 
     @JavascriptInterface public void addBooks() { app.runOnUiThread(() -> app.pick()); }
     @JavascriptInterface public void addSample() { app.addSample(); }
-    @JavascriptInterface public boolean removeBook(String id) { return Shelf.isId(id) && MainActivity.shelf.remove(id); }
+    @JavascriptInterface public boolean removeBook(String id) {
+        if (!Shelf.isId(id) || !MainActivity.shelf.remove(id)) return false;
+        MainActivity.cloud.remove(id);  // What was read aloud goes with the book.
+        return true;
+    }
 
     // ---- the open book
 
@@ -44,10 +48,10 @@ final class Bridge {
     /** Looks through the whole book in the background, then calls onFound(token, results, parts that could not be read). */
     @JavascriptInterface public void search(String query, int token) { app.search(query, token); }
 
-    // ---- read aloud. Answers come through onSpeech(event). Nothing starts before speakStart, and a book can only be read by the device's own voice.
+    // ---- read aloud. Answers come through onSpeech(event). Nothing starts before speakStart. The voice is the device's own, or the Google voice when the person turned that on.
 
-    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries, or 0 when no book is open or the app is not on the screen. */
-    @JavascriptInterface public int speakStart(String lang) { return app.speakStart(lang); }
+    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries, or 0 when no book is open or the app is not on the screen. With device, only the device's own voice will do. */
+    @JavascriptInterface public int speakStart(String lang, boolean device) { return app.speakStart(lang, device); }
 
     /** Queues a piece, after the answer {ready, max}. Pieces are at most max letters. */
     @JavascriptInterface public void speakSay(int session, String id, String text) { app.speaker.say(session, id, text); }
@@ -59,6 +63,15 @@ final class Bridge {
 
     /** Whether the voice that the page recommends runs here. It needs Android 10. */
     @JavascriptInterface public boolean voiceTip() { return android.os.Build.VERSION.SDK_INT >= 29; }
+
+    /** What the Voices card shows about the Google voice: {on, key, used, limit, max, size, app, cert}. Never the key, only whether there is one. */
+    @JavascriptInterface public String google() { return MainActivity.cloud.state(); }
+
+    /** The characters that were sent to Google this month. */
+    @JavascriptInterface public int googleUsed() { return (int) MainActivity.cloud.used(); }
+
+    /** Opens a window of Android: on, off, key, limit, remove or clear. Or copies the SHA-1: copy. What the person decides there is not for the page, which only hears onGoogle() when something changed. */
+    @JavascriptInterface public void googleAsk(String what) { app.runOnUiThread(() -> app.google.show(what)); }
 
     // ---- settings and the screen
 

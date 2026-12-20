@@ -133,6 +133,22 @@ public class CloudTest {
         assertEquals(0, g.server.sockets.size());
     }
 
+    @Test public void theFingerprintIsWrittenAsGoogleShowsIt() throws Exception {
+        assertEquals("AB:12", g.cloud.cert());
+        assertEquals("AB:12", new JSONObject(g.cloud.state()).getString("cert"));
+    }
+
+    @Test public void clearTellsWhenItIsDone() throws Exception {
+        Cloud.Reading r = reading();
+        assertEquals("One.", clip(r, "One."));
+        assertEquals(1, g.files().size());
+        r.end();
+        java.util.concurrent.CompletableFuture<Long> size = new java.util.concurrent.CompletableFuture<>();
+        g.cloud.clear(() -> { try { size.complete(new JSONObject(g.cloud.state()).getLong("size")); } catch (Exception e) { size.completeExceptionally(e); } });
+        assertEquals(0L, (long) size.get(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(g.files().isEmpty());
+    }
+
     @Test public void nothingConnectsOutsideAReading() throws Exception {
         Cloud.Reading r = reading();
         r.end();

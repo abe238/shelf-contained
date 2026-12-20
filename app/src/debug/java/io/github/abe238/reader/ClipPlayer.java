@@ -23,7 +23,7 @@ final class ClipPlayer implements CloudVoice.Player {
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
-        heard.started();
+        heard.started(ms);
         main.postDelayed(heard::done, ms / 10);
     }
 

@@ -17,7 +17,7 @@ final class ClipPlayer implements CloudVoice.Player {
         p.setOnPreparedListener(x -> {
             if (now != p) return;
             p.start();
-            heard.started();
+            heard.started(p.getDuration());
         });
         p.setOnCompletionListener(x -> {
             if (now != p) return;

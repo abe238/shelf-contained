@@ -33,9 +33,10 @@ public class SpeakerTest {
     private final List<Fake> engines = new ArrayList<>();
     private final List<JSONObject> heard = new ArrayList<>();
     private Speaker speaker;
+    private boolean only;  // The last engine had to be the voice of the device.
 
     @Before public void setUp() {
-        speaker = new Speaker(e -> { Fake f = new Fake(e); engines.add(f); return f; }, json -> { try { heard.add(new JSONObject(json)); } catch (Exception x) { throw new AssertionError(x); } });
+        speaker = new Speaker((e, device) -> { only = device; Fake f = new Fake(e); engines.add(f); return f; }, json -> { try { heard.add(new JSONObject(json)); } catch (Exception x) { throw new AssertionError(x); } });
         speaker.screen(true);
         speaker.book(true);
     }
@@ -45,7 +46,7 @@ public class SpeakerTest {
     private String lastEvent() { return heard.isEmpty() ? "" : heard.get(heard.size() - 1).toString(); }
 
     private int ready(String lang, int max) {
-        int s = speaker.start(lang);
+        int s = speaker.start(lang, false);
         last().pending.result("", "Voice A", max);
         return s;
     }
@@ -73,12 +74,12 @@ public class SpeakerTest {
     }
 
     @Test public void aMissingLanguageIsAnEmptyOne() {
-        speaker.start(null);
+        speaker.start(null, false);
         assertEquals("", last().lang);
     }
 
     @Test public void piecesWaitForTheEngineAndKeepTheirOrder() {
-        int s = speaker.start("en");
+        int s = speaker.start("en", false);
         speaker.say(s, "a", "early");
         assertTrue(last().said.isEmpty());
         last().pending.result("", "v", 100);
@@ -160,7 +161,7 @@ public class SpeakerTest {
     }
 
     @Test public void stoppingWhileTheEngineStartsIsFinalAndNeedsNoAnswerFromIt() {
-        int s = speaker.start("en");
+        int s = speaker.start("en", false);
         Fake f = last();
         speaker.stop("book");
         assertEquals(1, f.closed);
@@ -172,9 +173,9 @@ public class SpeakerTest {
     }
 
     @Test public void aSecondStartReplacesTheFirstAndIgnoresItsNews() {
-        int a = speaker.start("en");
+        int a = speaker.start("en", false);
         Fake first = last();
-        int b = speaker.start("fr");
+        int b = speaker.start("fr", false);
         assertEquals(a + 1, b);
         assertEquals(1, first.closed);
         first.pending.result("", "old", 100);
@@ -191,7 +192,7 @@ public class SpeakerTest {
         for (String code : new String[] { "no_engine", "no_voice", "network_only", "engine" }) {
             engines.clear();
             heard.clear();
-            int s = speaker.start("en");
+            int s = speaker.start("en", false);
             last().pending.result(code, "", 0);
             assertEquals(code, 1, last().closed);
             assertFalse(speaker.active());
@@ -201,32 +202,68 @@ public class SpeakerTest {
         }
     }
 
+    // ---- the Google voice gives up
+
+    @Test public void aFallbackEndsTheEngineAndNamesThePiece() throws Exception {
+        int s = ready("en", 100);
+        assertFalse(only);
+        last().events.fallback("2:7", "billing");
+        assertEquals(new JSONObject().put("s", s).put("fallback", "billing").put("id", "2:7").toString(), lastEvent());
+        assertEquals(1, last().closed);
+        assertFalse(last().locked || speaker.active());
+        int n = heard.size();
+        last().events.fallback("2:8", "billing");
+        last().events.done("2:7");
+        last().events.interrupted("focus");
+        assertEquals("nothing more is heard of it", n, heard.size());
+        assertEquals(s + 1, speaker.start("en", true));
+        assertTrue(only);
+    }
+
+    @Test public void aFallbackCanComeBeforeTheEngineIsReady() {
+        int s = speaker.start("en", false);
+        last().events.fallback("", "offline");
+        assertEquals("offline", heard.get(0).optString("fallback"));
+        assertEquals(s, heard.get(0).optInt("s"));
+        last().pending.result("", "late", 100);
+        assertEquals(1, heard.size());
+        assertEquals(1, last().closed);
+    }
+
+    @Test public void aFallbackAfterAStopIsNotHeard() {
+        ready("en", 100);
+        speaker.book(false);
+        int n = heard.size();
+        last().events.fallback("1:0", "server");
+        assertEquals(n, heard.size());
+    }
+
     // ---- only while a book is open and on the screen
 
     @Test public void nothingStartsBeforeThereIsABookOnTheScreen() {
-        Speaker fresh = new Speaker(e -> { throw new AssertionError("an engine was made"); }, json -> fail(json));
-        assertEquals(0, fresh.start("en"));
+        Speaker fresh = new Speaker((e, device) -> { throw new AssertionError("an engine was made"); }, json -> fail(json));
+        assertEquals(0, fresh.start("en", false));
         fresh.screen(true);
-        assertEquals(0, fresh.start("en"));
+        assertEquals(0, fresh.start("en", false));
         fresh.screen(false);
         fresh.book(true);
-        assertEquals(0, fresh.start("en"));
+        assertEquals(0, fresh.start("en", false));
         assertFalse(fresh.active());
     }
 
     @Test public void aStartThatComesAfterTheAppLeftTheScreenIsRefused() {
         speaker.screen(false);
-        assertEquals(0, speaker.start("en"));
+        assertEquals(0, speaker.start("en", false));
         assertTrue(engines.isEmpty() && heard.isEmpty());
         speaker.screen(true);
-        assertEquals("back on the screen", 1, speaker.start("en"));
+        assertEquals("back on the screen", 1, speaker.start("en", false));
     }
 
     @Test public void aStartThatComesAfterTheBookWasClosedIsRefused() {
         speaker.book(false);
-        assertEquals(0, speaker.start("en"));
+        assertEquals(0, speaker.start("en", false));
         speaker.book(true);
-        assertEquals(1, speaker.start("en"));
+        assertEquals(1, speaker.start("en", false));
     }
 
     @Test public void leavingTheScreenOrTheBookEndsTheReadingInTheSameStep() {
@@ -246,7 +283,7 @@ public class SpeakerTest {
     @Test public void noEngineSurvivesARace() throws Exception {
         for (int i = 0; i < 2000; i++) {
             speaker.screen(true);
-            Thread t = new Thread(() -> speaker.start("en"));
+            Thread t = new Thread(() -> speaker.start("en", false));
             t.start();
             speaker.screen(false);
             t.join();
@@ -260,8 +297,8 @@ public class SpeakerTest {
         ready("en", 100); speaker.screen(false); speaker.screen(true);
         ready("en", 100); speaker.book(false); speaker.book(true);
         ready("en", 100); last().events.interrupted("focus");
-        speaker.start("en"); last().pending.result("no_voice", "", 0);
-        speaker.start("en"); speaker.start("fr"); speaker.stop("pause");
+        speaker.start("en", false); last().pending.result("no_voice", "", 0);
+        speaker.start("en", false); speaker.start("fr", false); speaker.stop("pause");
         assertEquals(7, engines.size());
         for (Fake f : engines) { assertEquals(1, f.closed); assertFalse(f.locked); }
     }

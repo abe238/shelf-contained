@@ -25,6 +25,9 @@ public class CloudVoiceTest {
 
     private FakeGoogle google;
     private ExecutorService main;
+    private final List<Runnable> limits = new CopyOnWriteArrayList<>();  // What would run after a while, in order.
+    private final List<Long> times = new CopyOnWriteArrayList<>();
+    private volatile boolean dead;  // The player begins and says nothing more.
     private final List<String> log = new CopyOnWriteArrayList<>(), spoken = new CopyOnWriteArrayList<>();
     private volatile CloudVoice.Heard waiting;
     private volatile boolean hold, refuse;
@@ -50,7 +53,8 @@ public class CloudVoiceTest {
                     return;
                 }
                 spoken.add(text);
-                h.started();
+                h.started(3000);
+                if (dead) return;
                 if (hold) waiting = h; else main.execute(h::done);
             }
 
@@ -73,8 +77,14 @@ public class CloudVoiceTest {
             @Override public void failed(String id) { log.add("failed " + id); }
 
             @Override public void interrupted(String reason) { log.add(reason); }
+
+            @Override public void fallback(String id, String code) { log.add("fallback " + id + " " + code); }
         };
-        return new CloudVoice(google.cloud(), BOOK, sound, player, events, (id, code) -> log.add("fallback " + id + " " + code), main);
+        return new CloudVoice(google.cloud(), BOOK, sound, player, events, new CloudVoice.Main() {
+            @Override public void execute(Runnable r) { main.execute(r); }
+
+            @Override public void after(long ms, Runnable r) { times.add(ms); limits.add(r); }
+        });
     }
 
     private CloudVoice ready(String expected) throws Exception {
@@ -191,14 +201,14 @@ public class CloudVoiceTest {
         assertEquals(0, open);
     }
 
-    @Test public void aFailureAtOpenIsTheAnswerOfOpen() throws Exception {
+    @Test public void aFailureAtOpen() throws Exception {
         refuse = true;
         ready("open engine 0");
         refuse = false;
         google.offline();
-        ready("open offline 0");
+        ready("fallback  offline");
         google.cloud().setOn(false);
-        ready("open off 0");
+        ready("fallback  off");
         settle();
         assertEquals(0, open);
         assertTrue(google.said().isEmpty());
@@ -215,6 +225,25 @@ public class CloudVoiceTest {
         main.execute(() -> waiting.done());
         until("fallback 1 offline");
         assertEquals(Arrays.asList("One."), google.said());
+    }
+
+    /** A player that dies without a word: its clip counts as broken after its length and ten seconds, and limits of clips that ended do nothing. */
+    @Test public void aPlayerThatSaysNothingMore() throws Exception {
+        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        v.say("0", "One.");
+        until("done 0");
+        dead = true;
+        v.say("1", "Two.");
+        until("start 1");
+        settle();
+        assertEquals(Arrays.asList(10000L, 13000L, 10000L, 13000L), times);
+        for (int i = 0; i < 3; i++) main.execute(limits.get(i));
+        settle();
+        assertEquals("start 1", log.get(log.size() - 1));
+        main.execute(limits.get(3));
+        until("fallback 1 damaged");
+        settle();
+        assertEquals(0, open);
     }
 
     /** Both folders have the same class, and only the one of the release may play. */

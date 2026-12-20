@@ -104,6 +104,7 @@ final class Clips {
             else for (File f : list(b)) if (!f.getName().endsWith(END)) f.delete();
         }
         size = -1;
+        size();  // Now, on this thread, so that nobody waits for it later.
     }
 
     synchronized long size() {

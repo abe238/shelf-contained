@@ -16,7 +16,8 @@ import java.util.Locale;
  * that comes late finds the door shut. Engines are always closed outside the lock, because letting go of one can take a while.
  *
  * Every answer goes to the Sink as one JSON object. "s" is the session it belongs to, and the page ignores any other:
- * {s, ready, max, voice}, {s, fail: no_engine|no_voice|network_only|engine}, {s, start: id}, {s, done: id}, {s, err: id}, {s, stopped: why}.
+ * {s, ready, max, voice}, {s, fail: no_engine|no_voice|network_only|engine}, {s, start: id}, {s, done: id}, {s, err: id}, {s, stopped: why},
+ * {s, fallback: code, id}: the Google voice can go no further, and the voice of the device has to go on at the first letter of that piece, or from the start when id is empty.
  */
 final class Speaker {
     interface Sink { void event(String json); }
@@ -28,6 +29,8 @@ final class Speaker {
         void failed(String id);
         /** Something else wants the speaker, or the sound path changed: reason is focus or noisy. */
         void interrupted(String reason);
+        /** This engine is over, and the voice of the device has to go on at this piece, or from the start when there is no id. */
+        void fallback(String id, String code);
     }
 
     /** Answers once open() is over. The code is empty when all is well, else no_engine, no_voice or network_only. */
@@ -42,7 +45,8 @@ final class Speaker {
         void close();
     }
 
-    interface Factory { Engine make(Events events); }
+    /** device: only the voice of the device will do. */
+    interface Factory { Engine make(Events events, boolean device); }
 
     private final Factory factory;
     private final Sink sink;
@@ -72,7 +76,7 @@ final class Speaker {
     }
 
     /** Opens an engine for a book language such as en or pt-BR (empty: the language of the device). Returns the number of the new session, or 0 when nothing may be read now. */
-    int start(String lang) {
+    int start(String lang, boolean device) {
         Engine old, e;
         int mine;
         synchronized (this) {
@@ -84,7 +88,8 @@ final class Speaker {
                 @Override public void done(String id) { tell(mine, "done", id); }
                 @Override public void failed(String id) { tell(mine, "err", id); }
                 @Override public void interrupted(String reason) { stopSession(mine, reason); }
-            });
+                @Override public void fallback(String id, String code) { giveUp(mine, id, code); }
+            }, device);
         }
         shut(old);
         e.open(lang == null ? "" : lang, (code, voice, max) -> opened(mine, code, voice, max));
@@ -127,6 +132,17 @@ final class Speaker {
     private void stopSession(int s, String reason) {
         Engine e;
         synchronized (this) { e = s == session ? end(reason) : null; }
+        shut(e);
+    }
+
+    private void giveUp(int s, String id, String code) {
+        Engine e;
+        synchronized (this) {
+            if (s != session || engine == null) return;
+            e = drop();
+            try { sink.event(new JSONObject().put("s", s).put("fallback", code).put("id", id).toString()); }
+            catch (JSONException never) { }
+        }
         shut(e);
     }
 

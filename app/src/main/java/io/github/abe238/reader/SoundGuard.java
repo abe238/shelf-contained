@@ -14,7 +14,7 @@ import android.os.Build;
  * What else may want the speaker while a book is read aloud. Tells the engine's Events when another app takes the sound (focus) or when the
  * headphones go (noisy). It makes no sound itself, and it is the same in every build. Main thread only.
  */
-final class SoundGuard {
+final class SoundGuard implements CloudVoice.Sound {
     private final Context context;
     private final Speaker.Events events;
     private BroadcastReceiver noisy;
@@ -29,7 +29,7 @@ final class SoundGuard {
     }
 
     /** Listens for the headphones. Call it before anything that takes time. */
-    void watch() {
+    @Override public void watch() {
         noisy = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { if (!closed) events.interrupted("noisy"); }
         };
@@ -38,7 +38,7 @@ final class SoundGuard {
     }
 
     /** Asks for the sound. False when Android refuses, as during a call. */
-    boolean take() {
+    @Override public boolean take() {
         audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) focused = (request = Oreo.request(audio, loss)) != null;
         else focused = audio.requestAudioFocus(loss, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
@@ -51,7 +51,7 @@ final class SoundGuard {
         if (lost && !closed) events.interrupted("focus");
     }
 
-    void close() {
+    @Override public void close() {
         closed = true;
         if (noisy != null) {
             try { context.unregisterReceiver(noisy); } catch (RuntimeException ignored) { }

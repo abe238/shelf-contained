@@ -49,6 +49,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import io.github.abe238.reader.net.Cloud;
 import io.github.abe238.reader.net.Online;
 import io.github.abe238.reader.net.Platform;
 
@@ -90,6 +91,7 @@ public final class MainActivity extends Activity {
     static Shelf shelf;
     private static Importer importer;
     static Online online;
+    static Cloud cloud;  // The Google voice. Off until the person turns it on.
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     static final AtomicInteger adding = new AtomicInteger();
     private static final List<String> news = new ArrayList<>();  // Import results the page has not heard yet. Main thread only.
@@ -110,6 +112,7 @@ public final class MainActivity extends Activity {
     private Book book;
     private volatile String bookId = "";
     private volatile int searchToken;
+    GoogleWindows google;
     Speaker speaker;  // Reads aloud. Starts nothing until the page asks.
     private List<Uri> asked;  // file: addresses that wait for permission.
     private boolean askedOpen;
@@ -133,7 +136,12 @@ public final class MainActivity extends Activity {
             shelf = new Shelf(getFilesDir());
             importer = new Importer(shelf, new Pictures(), new File(getFilesDir(), "incoming"));
             online = Platform.online(getApplicationContext(), new Net(), new Incoming());
-            worker.execute(() -> { if (shelf.recover()) tell("onLibrary", ""); });
+            cloud = Platform.cloud(getApplicationContext(), online);
+            worker.execute(() -> {
+                if (shelf.recover()) tell("onLibrary", "");
+                List<String> books = shelf.ids();
+                if (books != null) cloud.sweep(books);
+            });
         }
         root = new FrameLayout(this);
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);  // Older WebViews do not turn it on by themselves.
@@ -157,7 +165,10 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(this), "Native");
-        speaker = new Speaker(e -> new DeviceVoice(this, e), json -> { tell("onSpeech", json); volume(); });  // Debug builds have a DeviceVoice of their own, without sound.
+        google = new GoogleWindows(this, cloud);
+        // Debug builds have a DeviceVoice and a ClipPlayer of their own, without sound.
+        speaker = new Speaker((e, device) -> device || !cloud.on() ? new DeviceVoice(this, e) : new CloudVoice(cloud, bookId, new SoundGuard(this, e), new ClipPlayer(), e, MAIN),
+            json -> { tell("onSpeech", json); volume(); });
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
         warmth.setClickable(false);
@@ -193,6 +204,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (live == this) live = null;
+        if (google != null) google.close();
         if (web != null) { closeBook(); web.destroy(); }
         super.onDestroy();
     }
@@ -310,7 +322,7 @@ public final class MainActivity extends Activity {
         if (speaker != null) speaker.screen(true);
     }
 
-    /** Nothing connects while the app is off the screen. A rotation is no reason to stop a download. */
+    /** Nothing new connects while the app is off the screen. Only a piece that the Google voice has already sent may still arrive. A rotation is no reason to stop a download. */
     @Override protected void onStop() {
         if (speaker != null) speaker.screen(false);  // No background service yet: reading ends when the app leaves the screen.
         if (online != null && live == this && !isChangingConfigurations()) online.away();
@@ -589,7 +601,7 @@ public final class MainActivity extends Activity {
         reading(false);
     }
 
-    /** While a book is open nothing may connect. True also stops every call. */
+    /** While a book is open nothing may connect, except for the Google voice between Play and stop. True also stops every call. */
     private static void reading(boolean on) { if (on) online.readerOpened(); else online.readerClosed(); }
 
     void search(String query, int token) {
@@ -623,8 +635,14 @@ public final class MainActivity extends Activity {
 
     // ---- read aloud
 
-    int speakStart(String lang) {
-        int s = speaker.start(lang);
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final CloudVoice.Main MAIN = new CloudVoice.Main() {
+        @Override public void execute(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else main.post(r); }
+        @Override public void after(long ms, Runnable r) { main.postDelayed(r, ms); }
+    };
+
+    int speakStart(String lang, boolean device) {
+        int s = speaker.start(lang, device);
         volume();
         return s;
     }

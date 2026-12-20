@@ -104,7 +104,7 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <tr><td>net/Opds.java, net/Feed.java</td><td>Reads an OPDS 1.2 catalog into a plain model. A catalog with a doctype is refused.</td></tr>
 <tr><td>net/Gutenberg.java</td><td>The rules for Project Gutenberg's catalog.</td></tr>
 <tr><td>net/Sources.java</td><td>Saved servers. Logins are encrypted.</td></tr>
-<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then five bundled public roots. The Keystore key and the settings of the network part.</td></tr>
+<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then nine bundled public roots. The Keystore key and the settings of the network part.</td></tr>
 <tr><td>app.js</td><td>Shelf, search, favorites, question card, reader. Offers <code>window.Shelf</code> to online.js.</td></tr>
 <tr><td>online.js</td><td>Book servers, Free books, downloads and the signs on covers.</td></tr>
 <tr><td>backup.js</td><td>The rules for stored data. Pure functions with no DOM and no <code>Native</code>: check a stored value, make a backup, read one, merge one. Loaded before app.js.</td></tr>

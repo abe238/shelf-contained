@@ -50,10 +50,10 @@ const PAGE = 40, CHAPTERS = [
   '   ',
   'Third chapter, reached after a part with no words. It also has two sentences. And a third one follows, to be sure that it is long enough for a second page.'];
 function world(opts = {}) {
-  const w = { chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false };
+  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false };
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
-    native: { start: l => { w.starts.push(l); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
+    native: { start: (l, device) => { w.starts.push(l); w.devices.push(!!device); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
     page: {
       now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
       where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o),
@@ -64,7 +64,7 @@ function world(opts = {}) {
       hide: () => { w.hid++; }
     },
     read: x => of(x.root), lang: () => w.lang,
-    ui: { playing: (on, waiting) => { w.playing = on; w.waiting = !!waiting; }, say: t => w.messages.push(t), awake: () => { w.awake++; } }
+    ui: { playing: (on, waiting, why) => { w.playing = on; w.waiting = !!waiting; w.whys.push(why || ''); }, say: t => w.messages.push(t), awake: g => { w.awake++; w.clouds.push(!!g); } }
   };
   w.c = Speak.controller(w.env);
   w.ev = o => w.c.event(Object.assign({ s: w.session }, o));
@@ -161,13 +161,44 @@ const ids = w => w.said.map(x => x.id);
   w = world({ texts: ['Hi.', ...Array(300).fill('')] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await w.tick(); eq([w.peeks.length, w.messages, w.chap, w.playing], [11, [NOTHING], 0, false], 'also after words');
   w = world({ texts: ['Hi.', '', ''] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await w.tick(); eq([w.messages, w.chap, w.playing], [[], 0, false], 'empty parts at the end of a book are no complaint');
 
+  // ---- the Google voice gives up, and the voice of the device goes on at the first letter of the piece that failed
+  const G = 'en-US-Wavenet-A', google = w => { w.c.toggle(); w.ev({ ready: true, max: 1200, voice: G }); }, device = (w, max = 400) => w.ev({ ready: true, max, voice: 'x' });
+  // Every piece can be the one: what was heard before and after is the whole chapter, once. With another length of the pieces too.
+  for (const max of [400, 25]) for (let bad = 0; bad < pieces.length; bad++) {
+    w = world({ texts: [CHAPTERS[0]] }); google(w); const heard = []; eq(w.devices, [false]);
+    for (let k = 0; k < bad; k++) { w.ev({ start: '1:' + k }); heard.push(w.said.find(x => x.id === '1:' + k).t); w.ev({ done: '1:' + k }); }
+    const page = w.page, turns = w.turned.length; w.said.length = 0; w.ev({ fallback: 'billing', id: '1:' + bad });
+    eq([w.playing, w.waiting, w.devices, w.stops], [true, true, [false, true], 0], 'the voice of the device is asked for'); assert(/billing is off/.test(w.messages[0]) && /reads on until the next Play/.test(w.messages[0]) && w.messages.length === 1, 'and the reason is told once');
+    w.c.event({ s: w.session - 1, done: '1:' + bad }); eq(w.said, [], 'the old engine is not heard any more'); device(w, max); eq(w.waiting, true); eq([w.page, w.turned.length], [page, turns], 'the page stays');
+    for (let i = 0; i < w.said.length; i++) { w.ev({ start: w.said[i].id }); heard.push(w.said[i].t); w.ev({ done: w.said[i].id }); } await w.tick();
+    eq(heard.join(' '), CHAPTERS[0], 'no word is lost or said twice, from piece ' + bad); eq([w.playing, w.messages.length], [false, 1]); assert(w.whys.some(x => /billing is off/.test(x)), 'the card can say why');
+  }
+  // The word that began on the page before: cut at the same letter again, and the page does not turn back.
+  w = world({ texts: ['An extraordinary thing. Then more.'], from: 8 }); w.page = 1; w.pageOf = o => o < 8 ? 0 : 1; google(w); w.ev({ fallback: 'server', id: '1:0' }); device(w); eq(w.said[2].t, 'extraordinary thing.'); w.ev({ start: w.said[2].id }); eq([w.page, w.turned], [1, []]);
+  // A failure inside a long sentence, where the Google voice had cut it: exactly that letter, also when a word is cut in two.
+  w = world({ texts: ['x'.repeat(900)] }); google(w); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ fallback: 'server', id: '1:1' }); w.said.length = 0; device(w); eq(w.said.map(x => x.t.length), [400, 100], 'the rest of 900 after 400');
+  // Before it was ready: from the start of the page.
+  w = world(); w.c.toggle(); w.ev({ fallback: 'offline', id: '' }); eq([w.playing, w.waiting, w.devices], [true, true, [false, true]]); device(w); eq(w.said[0].t, 'First chapter.'); w.ev({ start: w.said[0].id }); eq([w.waiting, w.clouds], [false, [false]]);
+  // In the third chapter, and then on to its end.
+  w = world(); google(w); for (let k = 0; k < pieces.length; k++) { w.ev({ start: '1:' + k }); w.ev({ done: '1:' + k }); } await w.tick(); w.ev({ start: '3:0' }); w.ev({ done: '3:0' }); w.ev({ fallback: 'quota', id: '3:1' }); w.said.length = 0; device(w); eq([w.chap, w.said[0].t], [2, 'It also has two sentences.']);
+  // The next Play tries Google again. The same reason is told again only after the Google voice was heard.
+  w = world(); const twice = () => { w.c.toggle(); w.ev({ fallback: 'limit', id: '' }); w.c.toggle(); }; twice(); twice(); eq([w.devices, w.messages.length], [[false, true, false, true], 1], 'the same reason once'); google(w); w.ev({ start: w.said[0].id }); eq(w.clouds, [true], 'the count shows'); w.c.toggle(); twice(); eq(w.messages.length, 2);
+  // No voice on the device either: both reasons. An unknown piece ends the reading, and so does a stop while the other voice starts.
+  w = world(); w.c.toggle(); w.ev({ fallback: 'no_answer', id: '' }); w.ev({ fail: 'no_voice' }); eq(w.playing, false); assert(/^Google did not answer\. No voice for the language/.test(w.messages[1]), w.messages[1]);
+  w = world(); google(w); w.ev({ fallback: 'server', id: '9:9' }); eq([w.playing, w.devices], [false, [false]]);
+  w = world(); google(w); w.ev({ fallback: 'server', id: '1:0' }); w.c.left(); const quiet0 = w.said.length; device(w); eq([w.playing, w.said.length], [false, quiet0]);
+  w = world(); google(w); w.refuse = true; w.ev({ fallback: 'server', id: '1:0' }); eq([w.playing, w.messages], [false, []], 'the app left the screen');
+  // Another typeface loads while the other voice gets ready.
+  w = world(); google(w); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ fallback: 'server', id: '1:1' }); w.busy = true; w.said.length = 0; device(w); eq([w.playing, w.said.length], [true, 0]); w.busy = false; w.c.laid(); eq(w.said[0].t, CHAPTERS[0].slice(pieces[1].a, pieces[1].b));
+
   // ---- nothing can make a sound by accident. The debug app has no code that plays, and that is a matter of folders, so the folders are read.
   const code = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''), walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).reduce((a, f) => a.concat(f.isDirectory() ? walk(path.join(d, f.name)) : /\.(java|kt)$/.test(f.name) ? [path.join(d, f.name)] : []), []);
   const PLAYS = /\.(speak|playEarcon|playSilence|playSilentUtterance)\(|MediaPlayer|AudioTrack|SoundPool|ToneGenerator|RingtoneManager|AsyncPlayer|MediaSession|AAudio|Vibrator/, root = path.join(__dirname, '../..');
   const plays = set => walk(path.join(root, set, 'java')).filter(f => PLAYS.test(code(fs.readFileSync(f, 'utf8')))).map(f => path.basename(f)), names = set => walk(path.join(root, set, 'java')).map(f => path.basename(f)).sort();
-  eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release'), ['DeviceVoice.java'], 'and one class in the release');
+  eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release').sort(), ['ClipPlayer.java', 'DeviceVoice.java'], 'and two classes in the release');
   eq(names('debug'), names('release'), 'each class of one build has its twin in the other'); assert(walk(path.join(root, 'main', 'java')).length > 20, 'the folders are where this test looks');
-  const quiet = fs.readFileSync(walk(path.join(root, 'debug', 'java'))[0], 'utf8'); assert(/synthesizeToFile\(/.test(code(quiet)), 'the debug one writes files');
+  const quiet = fs.readFileSync(walk(path.join(root, 'debug', 'java')).find(f => /DeviceVoice/.test(f)), 'utf8'); assert(/synthesizeToFile\(/.test(code(quiet)), 'the debug one writes files');
+  const wire = set => fs.readFileSync(walk(path.join(root, set, 'java')).find(f => /Wire/.test(f)), 'utf8'); assert(/https:\/\/localhost:8443/.test(wire('debug')) && !/localhost|dial|fake/.test(wire('release')), 'a debug build cannot reach Google, and a release knows nothing of the server for tests');
   const assets = fs.readdirSync(path.join(main, 'assets')).filter(f => /\.(js|html)$/.test(f)).map(f => fs.readFileSync(path.join(main, 'assets', f), 'utf8'));
   assert(assets.every(t => !/speechSynthesis|SpeechSynthesisUtterance|new Audio\(|<audio|AudioContext/.test(t)), 'the page has no sound of its own');
   console.log('speak.test.js: ok');

@@ -27,6 +27,11 @@ public class GoogleTest {
             assertEquals(s, s.substring(s.lastIndexOf(' ') + 1), "" + Google.pick(mixed, s.substring(0, s.lastIndexOf(' ')), Locale.US));
         }
         assertEquals("en-AU-Wavenet-A", Google.pick(NAMES, "en", Locale.GERMANY));
+        // With no country to go by, French is that of France and not that of Canada, which comes first by name.
+        List<String> more = Arrays.asList("fr-CA-Wavenet-A", "fr-FR-Wavenet-B", "nl-BE-Wavenet-A", "nl-NL-Wavenet-B", "de-AT-Wavenet-A", "de-DE-Wavenet-B");
+        for (String s : new String[] { "fr fr-FR-Wavenet-B", "fr-CH fr-FR-Wavenet-B", "fr-CA fr-CA-Wavenet-A", "nl nl-NL-Wavenet-B", "de de-DE-Wavenet-B" })
+            assertEquals(s, s.substring(s.indexOf(' ') + 1), Google.pick(more, s.substring(0, s.indexOf(' ')), Locale.US));
+        assertEquals("fr-CA-Wavenet-A", Google.pick(more, "fr", Locale.CANADA));
     }
 
     @Test public void base64() {

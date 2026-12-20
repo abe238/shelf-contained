@@ -98,7 +98,10 @@ final class Google {
 
     // Choosing a voice
 
-    /** The voice for a book, or null. The country of the book comes first, then the country of the device, then the name, as for the voices of the device. */
+    /**
+     * The voice for a book, or null. The country of the book comes first, then the country of the device,
+     * as for the voices of the device. After those comes the country that shares its letters with the language, as in fr-FR and nl-NL, then the name.
+     */
     static String pick(List<String> names, String tag, final Locale device) {
         Locale parsed = Locale.forLanguageTag(tag == null ? "" : tag.trim().replace('_', '-'));
         Locale want = parsed.getLanguage().isEmpty() ? device : parsed;
@@ -113,8 +116,8 @@ final class Google {
     }
 
     private static int rank(String name, String book, String here) {
-        String c = name.split("-")[1];
-        return c.equalsIgnoreCase(book) ? 0 : c.equalsIgnoreCase(here) ? 1 : 2;
+        String[] n = name.split("-");
+        return n[1].equalsIgnoreCase(book) ? 0 : n[1].equalsIgnoreCase(here) ? 1 : n[1].equalsIgnoreCase(n[0]) ? 2 : 3;
     }
 
     /** Google says cmn for Chinese, nb for Norwegian and fil for Tagalog. Cantonese is another language when read aloud. */

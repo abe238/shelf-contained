@@ -32,6 +32,7 @@ public class SpeechEngineTest {
         @Override public void done(String id) { heard.add("done " + id); }
         @Override public void failed(String id) { heard.add("err " + id); }
         @Override public void interrupted(String reason) { heard.add(reason); }
+        @Override public void fallback(String id, String code) { throw new AssertionError("only the Google voice does this"); }
     };
 
     private final class Device extends ContextWrapper {

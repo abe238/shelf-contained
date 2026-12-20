@@ -45,7 +45,7 @@ public final class Platform {
     /** The Google voice. It obeys the Offline switch of online from here on. It connects to nothing before a reading begins. */
     public static Cloud cloud(Context context, Online online) {
         try {
-            Cloud c = new Cloud(new Kept(context), new Settings(context), new Keys(), new Fetcher(sockets(context), Online.agent(BuildConfig.VERSION_NAME), Address.RULES, 10000, 15000, 0),
+            Cloud c = new Cloud(new Kept(context), new Settings(context), new Keys(), Wire.fetcher(context, sockets(context), Online.agent(BuildConfig.VERSION_NAME)),
                 new File(context.getFilesDir(), "aloud"), Clips.MAX, System::currentTimeMillis, context.getPackageName(), signer(context));
             online.obey(c);
             return c;
@@ -73,11 +73,16 @@ public final class Platform {
         }
     }
 
-    private static SSLSocketFactory sockets(Context context) throws GeneralSecurityException, IOException {
+    private static SSLSocketFactory sockets;
+
+    /** One for both parts, because reading the roots takes a while on old devices. */
+    private static synchronized SSLSocketFactory sockets(Context context) throws GeneralSecurityException, IOException {
+        if (sockets != null) return sockets;
         List<InputStream> roots = new ArrayList<>();
-        for (int id : new int[] { R.raw.isrg_root_x1, R.raw.isrg_root_x2, R.raw.sslcom_root_rsa, R.raw.sslcom_tls_ecc_2022, R.raw.sslcom_tls_rsa_2022 })
+        for (int id : new int[] { R.raw.isrg_root_x1, R.raw.isrg_root_x2, R.raw.sslcom_root_rsa, R.raw.sslcom_tls_ecc_2022, R.raw.sslcom_tls_rsa_2022,
+                R.raw.gts_root_r1, R.raw.gts_root_r2, R.raw.gts_root_r3, R.raw.gts_root_r4 })
             roots.add(context.getResources().openRawResource(id));
-        return Trust.sockets(roots);
+        return sockets = Trust.sockets(roots);
     }
 
     private static final class Settings implements Online.Store {

@@ -112,13 +112,24 @@ public final class Cloud {
         try { return new String(vault.open(VAULT, Sources.unhex(s)), StandardCharsets.UTF_8); } catch (Exception e) { return null; }
     }
 
+    /** The highest limit there is. Below Google's free amount. */
+    public static final long MOST = Meter.MAX;
+
+    public long limit() { return meter.limit(); }
+
     public boolean setLimit(long characters) { return meter.limit(characters); }
+
+    /** The characters that were sent this month. */
+    public long used() { return meter.used(); }
+
+    /** The SHA-1 of the app's certificate, in the form that Google's console shows. Empty when Android did not tell. */
+    public String cert() { return cert.replaceAll("(..)(?=.)", "$1:"); }
 
     /** For the Voices card: never the key, only whether there is one. app and cert are what a key can be limited to. */
     public String state() {
         try {
             return new JSONObject().put("on", on()).put("key", hasKey()).put("used", meter.used()).put("limit", meter.limit()).put("max", Meter.MAX)
-                .put("size", clips.size()).put("app", app).put("cert", cert).toString();
+                .put("size", clips.size()).put("app", app).put("cert", cert()).toString();
         } catch (JSONException e) {
             throw new IllegalStateException();
         }
@@ -132,9 +143,12 @@ public final class Cloud {
         later(() -> clips.remove(book));  // After a clip that is being saved right now.
     }
 
-    public void clear() {
+    public void clear(final Runnable then) {
         cut("removed");
-        later(clips::clear);
+        later(() -> {
+            clips.clear();
+            then.run();
+        });
     }
 
     /** Once at the start, with every book on the shelf. A book that is missing here loses its clips, so the shelf must have recovered its list. */

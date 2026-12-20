@@ -21,7 +21,8 @@ final class CloudVoice implements Speaker.Engine {
     }
 
     interface Heard {
-        void started();
+        /** How long the clip is, in milliseconds. Zero or less when the player does not know. */
+        void started(long ms);
         void done();
         /** The file is no sound that can be played. */
         void broken();
@@ -34,8 +35,13 @@ final class CloudVoice implements Speaker.Engine {
         void close();
     }
 
-    /** The voice of the device has to go on at the first letter of this piece. The code says why, for the person. */
-    interface Fallback { void at(String id, String code); }
+    /** The main thread: now, when already there, else in order. Or after a while. */
+    interface Main extends Executor { void after(long ms, Runnable r); }
+
+    /** How long a player may take to begin, and how much longer than the clip it may play, before it counts as dead. */
+    private static final int MARGIN = 10000;
+    /** For a clip of unknown length. No piece of LIMIT letters takes longer. */
+    private static final int LONGEST = 180000;
 
     /** The piece that is spoken and two more. The page hands over no more either, but here a mistake would cost money. */
     private static final int ASK = 3;
@@ -59,36 +65,41 @@ final class CloudVoice implements Speaker.Engine {
     private final Sound sound;
     private final Player player;
     private final Speaker.Events events;
-    private final Fallback fallback;
-    private final Executor main;
+    private final Main main;
     private volatile boolean closed;
 
     // Main only from here on.
     private Cloud.Reading reading;
     private final ArrayDeque<Piece> queue = new ArrayDeque<>();
     private boolean playing;
+    private int watch;  // Counts the limits of time. Only the last one is in force.
 
-    CloudVoice(Cloud cloud, String book, Sound sound, Player player, Speaker.Events events, Fallback fallback, Executor main) {
+    CloudVoice(Cloud cloud, String book, Sound sound, Player player, Speaker.Events events, Main main) {
         this.cloud = cloud;
         this.book = book;
         this.sound = sound;
         this.player = player;
         this.events = events;
-        this.fallback = fallback;
         this.main = main;
     }
 
     private void later(Runnable r) { main.execute(() -> { if (!closed) r.run(); }); }
 
-    /** The code of a failure goes to done, and the voice of the device can start from the beginning. */
+    /** Without Google the voice of the device starts from the beginning. Without the sound, nothing can be heard at all. */
     @Override public void open(String lang, Speaker.Opened done) {
         later(() -> {
             sound.watch();
             reading = cloud.begin(book);
             reading.voice(lang, (code, voice) -> later(() -> {
-                String no = !code.isEmpty() ? code : sound.take() ? "" : "engine";
-                if (!no.isEmpty()) finish();
-                done.result(no, no.isEmpty() ? voice : "", no.isEmpty() ? LIMIT : 0);
+                if (!code.isEmpty()) {
+                    finish();
+                    events.fallback("", code);
+                } else if (sound.take()) {
+                    done.result("", voice, LIMIT);
+                } else {
+                    finish();
+                    done.result("engine", "", 0);
+                }
             }));
         });
     }
@@ -119,12 +130,17 @@ final class CloudVoice implements Speaker.Engine {
             return;
         }
         playing = true;
-        player.play(p.clip, new Heard() {
-            @Override public void started() { if (!closed) events.started(p.id); }
+        final Heard heard = new Heard() {
+            @Override public void started(long ms) {
+                if (closed) return;
+                limit(this, MARGIN + (ms > 0 ? ms : LONGEST));
+                events.started(p.id);
+            }
 
             @Override public void done() {
                 if (closed) return;
                 playing = false;
+                watch++;
                 queue.poll();
                 events.done(p.id);
                 if (!closed) next();
@@ -135,12 +151,20 @@ final class CloudVoice implements Speaker.Engine {
                 reading.broken(p.clip);
                 give(p, "damaged");
             }
-        });
+        };
+        limit(heard, MARGIN);
+        player.play(p.clip, heard);
+    }
+
+    /** A player that says nothing more would leave the reading silent for good. After this time its clip counts as broken. */
+    private void limit(Heard heard, long ms) {
+        final int mine = ++watch;
+        main.after(ms, () -> { if (mine == watch) heard.broken(); });
     }
 
     private void give(Piece p, String code) {
         finish();
-        fallback.at(p.id, code);
+        events.fallback(p.id, code);
     }
 
     @Override public void close() {
