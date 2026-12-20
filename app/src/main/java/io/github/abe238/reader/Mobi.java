@@ -160,7 +160,7 @@ final class Mobi implements Closeable {
     /** Title, author and other facts that follow the header, by their number. */
     private static Map<Integer, List<byte[]>> extra(byte[] h) {
         Map<Integer, List<byte[]>> m = new HashMap<>();
-        if (!tag(h, 16, "MOBI") || (u32(h, 128) & 0x40) == 0) return m;
+        if (!tag(h, 16, "MOBI") || h.length < 132 || (u32(h, 128) & 0x40) == 0) return m;
         int p = 16 + u32(h, 20);
         if (!tag(h, p, "EXTH") || p + 12 > h.length) return m;
         int n = u32(h, p + 8);
@@ -405,7 +405,7 @@ final class Mobi implements Closeable {
      * the same stretch of bytes before and after, so it is put together where it stands.
      */
     private void assemble() throws IOException {
-        int text = size, f = field(192);
+        int text = size, f = field(196) == 0 || field(196) == 1 ? NONE : field(192);  // With one flow, the number at 192 can mean something else.
         if (f != NONE) {
             byte[] d = record(base + f);
             if (tag(d, 0, "FDST")) for (int i = 0, n = Math.min(u32(d, 8), (d.length - 12) / 8); i < n; i++) {
@@ -465,7 +465,7 @@ final class Mobi implements Closeable {
         int p = u32(h, 4), recs = u32(h, 24), texts = u32(h, 52);
         if (!tag(h, p, "TAGX")) throw new IOException("no tag list");
         int end = p + u32(h, p + 4), control = u32(h, p + 8);
-        if (end < p || end > h.length || control < 0 || control > 64) throw new IOException("bad tag list");
+        if (end < p || end > h.length || end - p > 1024 || control < 0 || control > 64) throw new IOException("bad tag list");
         long total = 0;
         for (int r = 1; r <= recs; r++) {
             byte[] d = record(from + r);
@@ -495,7 +495,7 @@ final class Mobi implements Closeable {
                         if (k == v.length) v = Arrays.copyOf(v, k * 2);
                         v[k] = x[0];
                     }
-                    if ((total += k) > 4 * MAX_ENTRIES) throw new Book.TooBig("table");
+                    if ((total += Math.max(1, k)) > 8 * MAX_ENTRIES) throw new Book.TooBig("table");
                     e.tags.put(t[0], Arrays.copyOf(v, k));
                 }
                 out.add(e);
@@ -554,9 +554,15 @@ final class Mobi implements Closeable {
             }
             char quote = 0;
             boolean value = false;
+            int first = 0;  // A quote that is never closed ends where the next tag starts.
             for (int k = i + 1, n = Math.min(s.length(), i + PART); k < n; k++) {
                 char c = s.charAt(k);
-                if (quote != 0) { if (c == quote) { quote = 0; value = false; } continue; }
+                if (quote != 0) {
+                    if (c == quote) { quote = 0; value = false; }
+                    else if (c == '>' && first == 0) first = k + 1;
+                    else if (c == '<' && first > 0) return first;
+                    continue;
+                }
                 if (c == '>') return k + 1;
                 if (value && (c == '"' || c == '\'')) quote = c;
                 if (c > ' ') value = c == '=';
@@ -635,16 +641,17 @@ final class Mobi implements Closeable {
         });
         if (page[0] < 0 || page[0] >= size) return;
         String s = bytes(new int[] { page[0], Math.min(size, page[0] + 8 * PART) });  // A long list can go on in the next part.
-        Matcher stop = BREAK.matcher(s);
-        if (stop.find(Math.min(1, s.length()))) s = s.substring(0, stop.start());
+        Matcher stop = BREAK.matcher(s), some = link(s);
+        if (some.find() && stop.find(some.end())) s = s.substring(0, stop.start());  // The page can start with a break of its own.
         String low = s.toLowerCase(Locale.ROOT);
         if (low.length() != s.length()) return;
         Matcher a = ANCHOR.matcher(low);
         for (int e = 0; toc.size() < 2000 && a.find(e); ) {
             int i = a.start(), z = tagEnd(s, i) - 1;
-            e = low.indexOf("</a", i);
-            if (z < 0 || e < 0) break;
-            if (e < z) { e = z; continue; }
+            if (z < 0) break;
+            if (!link(s.substring(i, z)).find()) { e = z; continue; }  // Only a name for this place.
+            e = low.indexOf("</a", z);
+            if (e < 0) break;
             Matcher m = link(s.substring(i, z));
             String name = Book.clean(Book.plain(letters(new String(s.substring(z + 1, e).getBytes(StandardCharsets.ISO_8859_1), enc))));
             if (m.find() && target(m) < size && !name.isEmpty()) { toc.add(new int[] { target(m), 0 }); names.add(name); }

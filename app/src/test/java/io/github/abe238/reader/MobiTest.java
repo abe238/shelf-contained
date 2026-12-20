@@ -339,4 +339,18 @@ public class MobiTest {
         b[end - 1] = 'x';
         refused(Importer.DAMAGED, b);
     }
+
+    @Test public void aQuoteWithoutEndSwallowsNoText() throws Exception {
+        Epub b = open(new Kindles().old("<html><body bgcolor=\"#ffffff><p>First words.</p><p class=\"x\">More words.</p></body></html>"));
+        assertEquals("First words. More words. |", words(b));
+        b.close();
+    }
+
+    @Test public void theContentsPageCanStartWithABreakAndHoldNames() throws Exception {
+        Epub b = open(new Kindles().old("<html><head><guide><reference type=\"toc\" filepos={toc}></guide></head><body><p>[one]Start</p>[toc]<a id=\"toc\"></a><mbp:pagebreak/><p><a id=\"x\"/><a filepos={one}>First</a></p><p><a filepos={two}>Last</a></p><mbp:pagebreak/><p>[two]End <a filepos={one}>not an entry</a></p></body></html>"));
+        assertEquals(2, b.toc.size());
+        assertEquals("First", b.toc.get(0).title);
+        assertEquals("Last", b.toc.get(1).title);
+        b.close();
+    }
 }
