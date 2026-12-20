@@ -158,7 +158,7 @@ It needs Node 22, Python 3 and Google Chrome, which opens the page without a win
 
 A release build needs a signing key that is not in this repository. Set `SHELF_KEYSTORE`, `SHELF_KEYSTORE_PASSWORD`, `SHELF_KEY_ALIAS` and `SHELF_KEY_PASSWORD` in `~/.gradle/gradle.properties` or the environment. Without them, `assembleRelease` fails on purpose.
 
-`tools/release.sh` makes the files of a release. It stops when this page, the guides or the website do not mention the new version and what it can do. `tools/fresh.py` has that check, and `tools/facts.txt` has the list.
+`tools/release.sh` makes the files of a release. It stops when this page, the guides or the website do not mention the new version and what it can do. `tools/fresh.py` has that check, and `tools/facts.txt` has the list. It also stops when the new version turns pages slower, opens a long chapter slower or uses more memory than the last one, measured on a real tablet: see [CONTRIBUTING.md](CONTRIBUTING.md#speed).
 
 Generated files and how to rebuild them:
 

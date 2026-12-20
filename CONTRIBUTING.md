@@ -22,6 +22,18 @@ tools/check.sh
 
 A test must not make a sound, use the internet or write outside a temp folder. New logic with a branch, a loop or a parser needs a test next to the others.
 
+## Speed
+
+A release must be as fast as the one before, or faster, and use no more memory. There is no allowance. `tools/speed/speed.mjs` runs both versions by turns on a real device, ten rounds each, and writes every number to `tools/speed/result.txt`. `tools/speed/gate.sh` stops the release when the average is worse than the noise of the device explains, when the run is too noisy to tell, or when the code has changed since.
+
+Build both as debug copies with a name of their own, so the app on the device and its books are not touched. The old version gets the name `.base`, the new one `.bench`:
+
+```
+./gradlew -I tools/speed/copy.gradle -Psuffix=.bench assembleDebug
+```
+
+Install both, allow them to read files, and run `node tools/speed/speed.mjs SERIAL OLD_VERSION`. It takes about ten minutes. One run can mislead, so repeat a bad one with the same two builds before you change code.
+
 ## Pull requests
 
 Keep one concern per pull request, explain what changed and why, and say how you checked it. By contributing, you agree that your work is licensed under the Apache License 2.0.

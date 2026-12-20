@@ -4,6 +4,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawnSyn
 const root = path.join(__dirname, '../../../..'), file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gate-')), 'result.txt');
 const code = spawnSync('git', ['rev-parse', 'HEAD:app/src/main'], { cwd: root, encoding: 'utf8' }).stdout.trim();
 const fine = { turn: ['86 90 80 87 88', '88 89 82 85 90'], open: ['1480 1500 1490 1480 1470', '1470 1490 1500 1480 1480'], memory: ['72000 72100 72000 72050 72020', '72010 72090 72010 72040 72030'] };
+if (!code) { console.log('gate.test.js: skipped, this folder is not a git checkout'); process.exit(0); }
 let failed = 0;
 function gate(what, ok, change, head = `old 1.0\ncode ${code}`) {
   const m = Object.assign({}, fine, change);
