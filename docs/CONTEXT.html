@@ -80,6 +80,7 @@
 <li>No real phone has run the app. Release checks use emulators with the normal installer and one real Android 6 tablet. The README says this plainly.</li>
 <li>GitHub runs no checks by itself. The workflow starts only by hand. <code>tools/check.sh</code> on a developer's computer is the gate, and releases are built and signed there with <code>tools/release.sh</code>.</li>
 <li>A release updates the README, the guides and the website together with the app. <code>tools/release.sh</code> stops when one of them is stale. Add a line to <code>tools/facts.txt</code> for each new feature or format, and look at every screenshot: a script cannot see that one shows the old screen.</li>
+<li>A release may not be slower or use more memory than the one before. There is no allowance, only the measured noise of the device. <code>tools/speed/speed.mjs</code> measures both versions by turns on a real tablet, and <code>tools/speed/gate.sh</code> judges <code>tools/speed/result.txt</code> for <code>tools/release.sh</code>. It wants at least 5 rounds of each version.</li>
 <li>A backup does not hold books or book servers. At most 500 bookmarks and 2,000 highlights for a book.</li>
 <li>On old Android versions the browser may refuse some of the websites, because it does not know their certificates. The search in the app works there.</li>
 </ul>

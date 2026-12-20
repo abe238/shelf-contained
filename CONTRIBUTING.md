@@ -24,7 +24,7 @@ A test must not make a sound, use the internet or write outside a temp folder. N
 
 ## Speed
 
-A release must be as fast as the one before, or faster, and use no more memory. There is no allowance. `tools/speed/speed.mjs` runs both versions by turns on a real device, ten rounds each, and writes every number to `tools/speed/result.txt`. `tools/speed/gate.sh` stops the release when the average is worse than the noise of the device explains, when the run is too noisy to tell, or when the code has changed since.
+A release must be as fast as the one before, or faster, and use no more memory. There is no allowance. `tools/speed/speed.mjs` runs both versions by turns on a real device, ten rounds each (the gate wants at least five), and writes every number to `tools/speed/result.txt`. `tools/speed/gate.sh` stops the release when the average is worse than the noise of the device explains, when the run is too noisy to tell, or when the code has changed since.
 
 Build both as debug copies with a name of their own, so the app on the device and its books are not touched. The old version gets the name `.base`, the new one `.bench`:
 

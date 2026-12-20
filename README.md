@@ -91,6 +91,16 @@ A PDF is a stack of fixed pages, so the app shows each page the way it was made.
 
 Long chapters turn fast on old tablets too, from version 1.2.1. In a chapter of 176 pages, a swipe on our Android 6 tablet took about two seconds before, and takes a quarter of a second now.
 
+We time it, because "feels fast" is not a number. Version 1.3.0 on that same old tablet, in a book with one very long chapter (average of 20 rounds):
+
+| | |
+| --- | --- |
+| Next page, from the button to the drawn page | 89 ms |
+| Opening the long chapter | 1.47 seconds |
+| Memory, as Android counts it | about 72,400 KB |
+
+A new version that does worse on any of the three does not ship. [How we measure](CONTRIBUTING.md#speed).
+
 ## Adding a book
 
 - On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB, MOBI or PDF files.
