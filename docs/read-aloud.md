@@ -68,7 +68,7 @@ The app uses Google's WaveNet voices, and no others.
 
 ([Google's prices](https://cloud.google.com/text-to-speech/pricing), in US dollars.) Spaces and line breaks count. For scale, *Pride and Prejudice* is about 730,000 characters, so the limit leaves room for about four of those a month.
 
-The app counts before it sends, and a request that fails counts too. There is also a brake: 60,000 characters in an hour, in case something goes round in circles. At the limit or the brake, the voice of your device goes on.
+The app counts before it sends, and a request that fails counts too. There is also a brake: 120,000 characters in an hour, in case something goes round in circles. At the limit or the brake, the voice of your device goes on.
 
 **The app counts this device only.** A second tablet, or another app on the same Google account, is not in the count. Two tablets can pass the free amount together while each one thinks it is being good.
 
