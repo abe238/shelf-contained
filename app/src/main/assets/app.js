@@ -443,10 +443,13 @@
   // A screen reader can go through the whole chapter in one go, so nothing is hidden while one is on.
   var NEAR = 2, allShown = false, blocks = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
   function regather() { blocks = []; allShown = !!Native.exploring(); gather($('c')); }
-  function gather(box) { // The blocks that hold no other block, with the first and the last page of each.
+  function leaves(box, f) { [].forEach.call(box.children, function (e) { if (HOLDS.test(e.localName) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) leaves(e, f); else f(e); }); } // The blocks that hold no other block.
+  // A new chapter starts with all of them hidden, before its first layout, and go() shows the few that are near. The other way round costs an old tablet 44 ms more.
+  // Not with pictures: while those load there is no page yet, and the person would look at nothing.
+  function dim(box) { if (!Native.exploring() && !box.querySelector('img,svg')) leaves(box, function (e) { e.classList.add('far'); }); return box; }
+  function gather(box) { // With the first and the last page of each.
     var from = $('c').getBoundingClientRect().left;
-    [].forEach.call(box.children, function (e) {
-      if (HOLDS.test(e.localName) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) return gather(e);
+    leaves(box, function (e) {
       var r = e.getBoundingClientRect(); blocks.push({ e: e, a: Math.floor((r.left - from + 1) / W), b: Math.floor((r.right - from - 1) / W), far: e.classList.contains('far') });
     });
   }
@@ -486,7 +489,7 @@
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
       sheet.textContent = r[0].css; measure();
-      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(r[0].frag.cloneNode(true));
+      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(dim(r[0].frag.cloneNode(true)));
       chap = i; broken = !!r[0].bad; chars = c.textContent.length; paintHighlights(); if (at.hit) paintHit(at.hit);
       return imagesReady(my).then(function () {
         if (my !== token) return;
