@@ -16,9 +16,9 @@ Prices, menus and versions on this page come from the official pages linked here
 
 1. Open a book and tap **Play** (▶).
 2. The first sentence can take a while on an old tablet. "Getting the voice ready…" means it is working on it.
-3. Tap the button again to stop. The next **Play** picks up where it left off.
+3. A line at the top of the page says **Reading aloud**. Tap it to stop, or tap the button again. The next **Play** picks up where it left off.
 
-The pages turn by themselves. Turn one yourself and the reading stops, because you clearly have other plans. It also stops when you close the book, leave the app, unplug your headphones, or another app wants the sound. The volume keys work as usual.
+The pages turn by themselves, also in the middle of a sentence. That moment is an estimate, so it can be a little early or late. Turn one yourself and the reading stops, because you clearly have other plans. It also stops when you close the book, leave the app, unplug your headphones, or another app wants the sound. The volume keys work as usual.
 
 The app uses only voices that the speech engine says work without a connection, so this is fine with **Offline** on. The engine is another app, and Shelf Contained cannot control what it does.
 

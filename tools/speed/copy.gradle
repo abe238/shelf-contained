@@ -1,0 +1,2 @@
+// gradle -I tools/speed/copy.gradle -Psuffix=.name assembleDebug : a test copy with a name of its own beside the real app, so nobody's books are touched.
+allprojects { plugins.withId('com.android.application') { android.buildTypes.debug.applicationIdSuffix = rootProject.findProperty('suffix') } }

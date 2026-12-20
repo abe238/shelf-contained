@@ -38,6 +38,7 @@ for t in "${ANDROID_HOME:-}"/build-tools/*/; do [ -x "${t}apksigner" ] && [ -x "
 [ -n "$signer" ] || stop "apksigner is missing: set ANDROID_HOME"
 
 python3 -I tools/fresh.py "$site" || stop "the README, the guides or the website are stale: see above"
+[ -z "$last" ] || tools/speed/gate.sh "${last#v}" || stop "this version is slower than $last, or nobody measured it on a real device"
 tools/check.sh || stop "a check failed"
 same
 ./gradlew --no-daemon -q clean assembleRelease || stop "the release app could not be built"
