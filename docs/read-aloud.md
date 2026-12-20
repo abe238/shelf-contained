@@ -6,7 +6,7 @@ There are three voices. Start at the top and stop when you like what you hear.
 
 | Voice | Cost | Needs internet | In a word |
 | --- | --- | --- | --- |
-| [The one already on your device](#1-the-voice-you-already-have) | Free | No | Instant, and sometimes a robot |
+| [The one already on your device](#1-the-voice-you-already-have) | Free | No | Already there, sometimes a robot |
 | [SherpaTTS](#2-a-better-voice-free-and-offline) | Free | Once, to fetch a voice | Less robot |
 | [Google Cloud, with your own key](#3-the-google-cloud-voice-with-your-own-key) | Free up to a point, then Google charges you | Yes | Less robot, more homework |
 
