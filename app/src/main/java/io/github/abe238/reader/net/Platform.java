@@ -1,39 +1,79 @@
 package io.github.abe238.reader.net;
 
+import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 
 import io.github.abe238.reader.BuildConfig;
 import io.github.abe238.reader.R;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.Key;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.spec.GCMParameterSpec;
+import javax.net.ssl.SSLSocketFactory;
 
 /** Connects Online to Android: settings, the Keystore key and the bundled roots. */
 public final class Platform {
     private Platform() {}
 
     public static Online online(Context context, Online.Listener listener, Online.BookSink sink) {
-        List<InputStream> roots = new ArrayList<>();
-        for (int id : new int[] { R.raw.isrg_root_x1, R.raw.isrg_root_x2, R.raw.sslcom_root_rsa, R.raw.sslcom_tls_ecc_2022, R.raw.sslcom_tls_rsa_2022 })
-            roots.add(context.getResources().openRawResource(id));
         try {
-            return new Online(listener, sink, new Settings(context), new Keys(), Trust.sockets(roots), BuildConfig.VERSION_NAME);
+            return new Online(listener, sink, new Settings(context), new Keys(), sockets(context), BuildConfig.VERSION_NAME);
         } catch (GeneralSecurityException | IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** The Google voice. It obeys the Offline switch of online from here on. It connects to nothing before a reading begins. */
+    public static Cloud cloud(Context context, Online online) {
+        try {
+            Cloud c = new Cloud(new Kept(context), new Settings(context), new Keys(), new Fetcher(sockets(context), Online.agent(BuildConfig.VERSION_NAME), Address.RULES, 10000, 15000, 0),
+                new File(context.getFilesDir(), "aloud"), Clips.MAX, System::currentTimeMillis, context.getPackageName(), signer(context));
+            online.obey(c);
+            return c;
+        } catch (GeneralSecurityException | IOException | PackageManager.NameNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The SHA-1 of the certificate this very app file is signed with, as Google wants it. Someone who builds the app has another one. */
+    @SuppressWarnings("deprecation") @SuppressLint("PackageManagerGetSignatures")  // Read for our own app, and only to name it.
+    private static String signer(Context context) throws PackageManager.NameNotFoundException, GeneralSecurityException {
+        PackageManager p = context.getPackageManager();
+        Signature[] all = Build.VERSION.SDK_INT >= 28 ? Pie.signers(p, context.getPackageName()) : p.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES).signatures;
+        return Sources.hex(MessageDigest.getInstance("SHA-1").digest(all[0].toByteArray())).toUpperCase(Locale.ROOT);
+    }
+
+    /** A class of its own, because older Android does not know what is in it. */
+    @TargetApi(28) private static final class Pie {
+        static Signature[] signers(PackageManager p, String name) throws PackageManager.NameNotFoundException {
+            return p.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.getApkContentsSigners();
+        }
+    }
+
+    private static SSLSocketFactory sockets(Context context) throws GeneralSecurityException, IOException {
+        List<InputStream> roots = new ArrayList<>();
+        for (int id : new int[] { R.raw.isrg_root_x1, R.raw.isrg_root_x2, R.raw.sslcom_root_rsa, R.raw.sslcom_tls_ecc_2022, R.raw.sslcom_tls_rsa_2022 })
+            roots.add(context.getResources().openRawResource(id));
+        return Trust.sockets(roots);
     }
 
     private static final class Settings implements Online.Store {
@@ -44,6 +84,17 @@ public final class Platform {
         @Override public String get(String key) { return saved.getString(key, null); }
 
         @Override public void put(String key, String value) { saved.edit().putString(key, value).apply(); }
+    }
+
+    /** What the Google voice keeps. A file of its own, so neither the page nor a backup that is put back can write it. */
+    private static final class Kept implements Cloud.Memory {
+        private final SharedPreferences saved;
+
+        Kept(Context c) { saved = c.getSharedPreferences("cloud", Context.MODE_PRIVATE); }
+
+        @Override public String get(String key) { return saved.getString(key, null); }
+
+        @SuppressLint("ApplySharedPref") @Override public boolean put(String key, String value) { return saved.edit().putString(key, value).commit(); }
     }
 
     /** AES-GCM with a key that never leaves the Keystore. The sealed form is the 12-byte IV and then the data. */

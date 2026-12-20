@@ -39,7 +39,7 @@ public class OnlineTest {
     private TestServer server, second;
     private Online online;
 
-    private static final class Vault implements Online.Vault {
+    static final class Vault implements Online.Vault {
         private byte[] key = new byte[16];
 
         @Override public byte[] seal(String id, byte[] plain) throws Exception {
