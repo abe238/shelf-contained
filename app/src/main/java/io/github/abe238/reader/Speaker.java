@@ -12,6 +12,8 @@ import java.util.Locale;
  * Reads aloud for the page, one session at a time. The page cuts the book into short pieces and hands them over; this class only
  * keeps the order of events and the states, and knows no Android class, so every rule here runs in a unit test against a fake engine.
  * Nothing is created before the first start(). Every method may be called from any thread.
+ * It reads only while a book is open and the app is on the screen. Both are kept here, under the same lock as the session, so a start
+ * that comes late finds the door shut. Engines are always closed outside the lock, because letting go of one can take a while.
  *
  * Every answer goes to the Sink as one JSON object. "s" is the session it belongs to, and the page ignores any other:
  * {s, ready, max, voice}, {s, fail: no_engine|no_voice|network_only|engine}, {s, start: id}, {s, done: id}, {s, err: id}, {s, stopped: why}.
@@ -36,7 +38,7 @@ final class Speaker {
         void open(String lang, Opened done);
         /** Queues one piece after the ones before it. */
         void say(String id, String text);
-        /** Stops at once, drops what is queued, and lets go of everything. Safe to call twice and before open() is over. */
+        /** Stops, drops what is queued, and lets go of everything. Returns at once. Safe to call twice, and before or during open(), which then does nothing more. */
         void close();
     }
 
@@ -48,62 +50,88 @@ final class Speaker {
     private int session;
     private boolean ready;
     private int limit;
+    private boolean onScreen, bookOpen;
 
     Speaker(Factory factory, Sink sink) {
         this.factory = factory;
         this.sink = sink;
     }
 
-    /** Opens an engine for a book language such as en or pt-BR (empty: the language of the device). Returns the number of the new session. */
-    synchronized int start(String lang) {
-        release();
-        final int mine = ++session;
-        ready = false;
-        engine = factory.make(new Events() {
-            @Override public void started(String id) { tell(mine, "start", id, true); }
-            @Override public void done(String id) { tell(mine, "done", id, true); }
-            @Override public void failed(String id) { tell(mine, "err", id, true); }
-            @Override public void interrupted(String reason) { stopSession(mine, reason); }
-        });
-        engine.open(lang == null ? "" : lang, (code, voice, max) -> opened(mine, code, voice, max));
+    /** The app came on the screen, or left it. Leaving ends the reading, and no other can start until it is back. */
+    void screen(boolean on) {
+        Engine e;
+        synchronized (this) { onScreen = on; e = on ? null : end("screen"); }
+        shut(e);
+    }
+
+    /** A book was opened, or closed. The same rule. */
+    void book(boolean open) {
+        Engine e;
+        synchronized (this) { bookOpen = open; e = open ? null : end("book"); }
+        shut(e);
+    }
+
+    /** Opens an engine for a book language such as en or pt-BR (empty: the language of the device). Returns the number of the new session, or 0 when nothing may be read now. */
+    int start(String lang) {
+        Engine old, e;
+        int mine;
+        synchronized (this) {
+            if (!onScreen || !bookOpen) return 0;
+            old = drop();
+            mine = ++session;
+            e = engine = factory.make(new Events() {
+                @Override public void started(String id) { tell(mine, "start", id); }
+                @Override public void done(String id) { tell(mine, "done", id); }
+                @Override public void failed(String id) { tell(mine, "err", id); }
+                @Override public void interrupted(String reason) { stopSession(mine, reason); }
+            });
+        }
+        shut(old);
+        e.open(lang == null ? "" : lang, (code, voice, max) -> opened(mine, code, voice, max));
         return mine;
     }
 
     /** Queues a piece. A piece the engine could not take whole is refused, never cut. */
     synchronized void say(int s, String id, String text) {
         if (s != session || !ready || engine == null) return;
-        if (text == null || text.isEmpty() || text.length() > limit) { tell(s, "err", id, true); return; }
+        if (text == null || text.isEmpty() || text.length() > limit) { tell(s, "err", id); return; }
         engine.say(id, text);
     }
 
     /** Stops, whatever the reason, and releases the engine. The page hears {stopped: reason} if a session was going. */
-    synchronized void stop(String reason) {
-        if (engine != null) stopSession(session, reason);
+    void stop(String reason) {
+        Engine e;
+        synchronized (this) { e = end(reason); }
+        shut(e);
     }
 
     synchronized boolean active() { return engine != null; }
 
-    private synchronized void opened(int s, String code, String voice, int max) {
-        if (s != session || engine == null) return;  // Stopped or replaced while the engine was starting.
-        if (!code.isEmpty()) {
-            release();
-            send(s, "fail", code);
-            return;
+    private void opened(int s, String code, String voice, int max) {
+        Engine e = null;
+        synchronized (this) {
+            if (s != session || engine == null) return;  // Stopped or replaced while the engine was starting.
+            if (!code.isEmpty()) {
+                e = drop();
+                send(s, "fail", code);
+            } else {
+                ready = true;
+                limit = max;
+                try { sink.event(new JSONObject().put("s", s).put("ready", true).put("max", max).put("voice", voice).toString()); }
+                catch (JSONException never) { }
+            }
         }
-        ready = true;
-        limit = max;
-        try { sink.event(new JSONObject().put("s", s).put("ready", true).put("max", max).put("voice", voice).toString()); }
-        catch (JSONException never) { }
+        shut(e);
     }
 
-    private synchronized void stopSession(int s, String reason) {
-        if (s != session || engine == null) return;
-        release();
-        send(s, "stopped", reason);
+    private void stopSession(int s, String reason) {
+        Engine e;
+        synchronized (this) { e = s == session ? end(reason) : null; }
+        shut(e);
     }
 
-    private synchronized void tell(int s, String key, String id, boolean needsReady) {
-        if (s != session || engine == null || (needsReady && !ready)) return;  // A late answer of an engine that was let go.
+    private synchronized void tell(int s, String key, String id) {
+        if (s != session || !ready) return;  // A late answer of an engine that was let go.
         send(s, key, id);
     }
 
@@ -112,12 +140,21 @@ final class Speaker {
         catch (JSONException never) { }
     }
 
-    private void release() {
+    /** Ends the session, with the lock held. The engine it gives back, if any, has to be shut without the lock. */
+    private Engine end(String reason) {
+        Engine e = drop();
+        if (e != null) send(session, "stopped", reason);
+        return e;
+    }
+
+    private Engine drop() {
         Engine e = engine;
         engine = null;
         ready = false;
-        if (e != null) e.close();
+        return e;
     }
+
+    private static void shut(Engine e) { if (e != null) e.close(); }
 
     // ---- choosing a voice
 
@@ -146,12 +183,13 @@ final class Speaker {
     }
 
     /**
-     * The book's text may only go to a voice that works on this device alone. A voice of the right language and country comes first.
+     * The book's text may only go to a voice that works on this device alone. Of those that speak the language, the voice the person chose in the
+     * settings (preferred) comes first, then the country of the book, then the country of the device, then the name.
      * The result does not depend on the order of the list.
      */
-    static Pick pick(List<Voice> all, String tag) {
+    static Pick pick(List<Voice> all, String tag, String preferred, Locale device) {
         Locale parsed = Locale.forLanguageTag(tag == null ? "" : tag.trim().replace('_', '-'));
-        final Locale want = parsed.getLanguage().isEmpty() ? Locale.getDefault() : parsed;  // No language, or und, which the page treats as English too.
+        final Locale want = parsed.getLanguage().isEmpty() ? device : parsed;  // No language, or und, which the page treats as English too.
         List<Voice> same = new ArrayList<>();
         boolean online = false;
         for (Voice v : all) {
@@ -160,11 +198,23 @@ final class Speaker {
             else if (!v.missing) same.add(v);
         }
         if (same.isEmpty()) return new Pick(null, online ? "network_only" : "no_voice");
+        final String book = country(want.getCountry()), here = country(device.getCountry());
         Collections.sort(same, (a, b) -> {
-            int x = (b.country.equalsIgnoreCase(want.getCountry()) ? 1 : 0) - (a.country.equalsIgnoreCase(want.getCountry()) ? 1 : 0);
+            int x = rank(a, preferred, book, here) - rank(b, preferred, book, here);
             return x != 0 ? x : a.name.compareTo(b.name);
         });
         return new Pick(same.get(0).name, "");
+    }
+
+    private static int rank(Voice v, String preferred, String book, String here) {
+        String c = country(v.country);
+        return v.name.equals(preferred) ? 0 : c.isEmpty() ? 3 : c.equals(book) ? 1 : c.equals(here) ? 2 : 3;
+    }
+
+    /** US and USA are one country. */
+    private static String country(String c) {
+        try { return new Locale("", c).getISO3Country().toUpperCase(Locale.ROOT); }
+        catch (java.util.MissingResourceException unknown) { return c.toUpperCase(Locale.ROOT); }  // Three letters already, or a number.
     }
 
     /** en and eng are one language. Engines are not agreed on which of the two they name. */

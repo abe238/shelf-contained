@@ -19,6 +19,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,6 +29,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -155,7 +157,7 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(this), "Native");
-        speaker = new Speaker(e -> new SpeechEngine(this, e, BuildConfig.DEBUG), json -> tell("onSpeech", json));
+        speaker = new Speaker(e -> new DeviceVoice(this, e), json -> { tell("onSpeech", json); volume(); });  // Debug builds have a DeviceVoice of their own, without sound.
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
         warmth.setClickable(false);
@@ -305,11 +307,12 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         if (online != null) online.back();
+        if (speaker != null) speaker.screen(true);
     }
 
     /** Nothing connects while the app is off the screen. A rotation is no reason to stop a download. */
     @Override protected void onStop() {
-        if (speaker != null) speaker.stop("screen");  // No background service yet: reading ends when the app leaves the screen.
+        if (speaker != null) speaker.screen(false);  // No background service yet: reading ends when the app leaves the screen.
         if (online != null && live == this && !isChangingConfigurations()) online.away();
         if (question != null) question.cancel();  // Its connection has ended.
         question = null;
@@ -566,18 +569,19 @@ public final class MainActivity extends Activity {
     // ---- the open book
 
     synchronized Book openBook(String id) throws IOException {
-        speaker.stop("book");
+        speaker.book(false);
         reading(true);
         if (book != null) book.close();
         book = null;
         bookId = "";
         book = new Epub(shelf.bookFile(id));
         bookId = id;
+        speaker.book(true);
         return book;
     }
 
     synchronized void closeBook() {
-        if (speaker != null) speaker.stop("book");
+        if (speaker != null) speaker.book(false);
         searchToken = -1;
         bookId = "";
         try { if (book != null) book.close(); } catch (IOException ignored) { }
@@ -617,6 +621,25 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
+    // ---- read aloud
+
+    int speakStart(String lang) {
+        int s = speaker.start(lang);
+        volume();
+        return s;
+    }
+
+    /** The volume keys change the volume of the voice from Play on, also between two pieces, and are Android's own again after it. */
+    private void volume() { runOnUiThread(() -> setVolumeControlStream(speaker.active() ? AudioManager.STREAM_MUSIC : AudioManager.USE_DEFAULT_STREAM_TYPE)); }
+
+    /** Opens the page of Android where a person picks the speech engine and its voice, or the first page of the settings. False when neither is there. */
+    boolean chooseVoice() {
+        for (String page : new String[] { "com.android.settings.TTS_SETTINGS", Settings.ACTION_SETTINGS })
+            try { startActivity(new Intent(page)); return true; }
+            catch (ActivityNotFoundException | SecurityException x) { log("settings", x); }
+        return false;
+    }
+
     // ---- outside
 
     boolean link(String name) {
@@ -628,6 +651,7 @@ public final class MainActivity extends Activity {
             case "archive": to = "https://archive.org/details/texts"; break;
             case "manybooks": to = "https://manybooks.net/"; break;
             case "libby": to = "https://libbyapp.com/"; break;
+            case "sherpa": to = "https://f-droid.org/packages/org.woheller69.ttsengine/"; break;
             case "source": to = "https://github.com/abe238/shelf-contained"; break;
             default: return false;
         }

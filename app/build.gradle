@@ -33,6 +33,7 @@ android {
             enableV3Signing = true
         }
     }
+    testOptions { unitTests.returnDefaultValues = true }  // The tests of the speech classes make Android objects that do nothing.
     buildTypes {
         release { if (haveKey) signingConfig = signingConfigs.release }
     }

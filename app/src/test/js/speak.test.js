@@ -117,14 +117,13 @@ const ids = w => w.said.map(x => x.id);
   // A book that has nothing to read stops by itself, without messages.
   w = world({ texts: ['...', ' '] }); w.ready(); await w.tick(); eq([w.playing, w.stops, w.said.length], [false, 1, 0], 'nothing to say');
 
-  // ---- nothing can make a sound by accident
-  const java = fs.readdirSync(path.join(main, 'java/io/github/abe238/reader')).filter(f => f.endsWith('.java')).map(f => [f, fs.readFileSync(path.join(main, 'java/io/github/abe238/reader', f), 'utf8')]);
-  const code = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-  const speaks = java.filter(([, t]) => /\.speak\(/.test(code(t)));
-  eq(speaks.map(f => f[0]), ['SpeechEngine.java'], 'only one class can speak'); eq(code(speaks[0][1]).split('.speak(').length - 1, 1, 'and in one place');
-  assert(/if \(silent\) r = synthesize\(id, text\); else r = sound\(id, text\);/.test(code(speaks[0][1])), 'which is behind the silent switch');
-  assert(/new SpeechEngine\(this, e, BuildConfig\.DEBUG\)/.test(code(java.find(f => f[0] === 'MainActivity.java')[1])), 'and a debug build is always silent');
-  assert(java.every(([f, t]) => f === 'SpeechEngine.java' || !/android\.speech|TextToSpeech|MediaPlayer|AudioTrack|SoundPool|ToneGenerator/.test(t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))), 'no other class touches a sound API');
+  // ---- nothing can make a sound by accident. The debug app has no code that plays, and that is a matter of folders, so the folders are read.
+  const code = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''), walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).reduce((a, f) => a.concat(f.isDirectory() ? walk(path.join(d, f.name)) : /\.(java|kt)$/.test(f.name) ? [path.join(d, f.name)] : []), []);
+  const PLAYS = /\.(speak|playEarcon|playSilence|playSilentUtterance)\(|MediaPlayer|AudioTrack|SoundPool|ToneGenerator|RingtoneManager|AsyncPlayer|MediaSession|AAudio|Vibrator/, root = path.join(__dirname, '../..');
+  const plays = set => walk(path.join(root, set, 'java')).filter(f => PLAYS.test(code(fs.readFileSync(f, 'utf8')))).map(f => path.basename(f)), names = set => walk(path.join(root, set, 'java')).map(f => path.basename(f)).sort();
+  eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release'), ['DeviceVoice.java'], 'and one class in the release');
+  eq(names('debug'), names('release'), 'each class of one build has its twin in the other'); assert(walk(path.join(root, 'main', 'java')).length > 20, 'the folders are where this test looks');
+  const quiet = fs.readFileSync(walk(path.join(root, 'debug', 'java'))[0], 'utf8'); assert(/synthesizeToFile\(/.test(code(quiet)), 'the debug one writes files');
   const assets = fs.readdirSync(path.join(main, 'assets')).filter(f => /\.(js|html)$/.test(f)).map(f => fs.readFileSync(path.join(main, 'assets', f), 'utf8'));
   assert(assets.every(t => !/speechSynthesis|SpeechSynthesisUtterance|new Audio\(|<audio|AudioContext/.test(t)), 'the page has no sound of its own');
   console.log('speak.test.js: ok');
