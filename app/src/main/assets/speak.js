@@ -52,7 +52,7 @@ var Speak = (function () {
   }
   // A page can start in the middle of a word, after a hyphen of ours. The word is then said whole. Never over a break, and never far, whatever the script.
   function wordStart(r, from) {
-    var i = from; if (JOINED.test(r.text.charAt(i))) return from;
+    var i = from; if (i >= r.text.length || JOINED.test(r.text.charAt(i))) return from;
     while (i > 0 && from - i <= 40 && !r.gaps[i] && r.breaks.indexOf(i) < 0 && !JOINED.test(r.text.charAt(i - 1))) i--;
     return from - i > 40 ? from : i;
   }
@@ -107,9 +107,9 @@ var Speak = (function () {
   //         page: { now(), where(), pageOf(offset), turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), keep(), hide() },
   //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
-  // The page says left() at the start of every move of the person, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
+  // The page says left() at the start of every move of the person, and left(true) when the person marks text, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
   function controller(env) {
-    var s = null, last = null, told = ''; // told: why the Google voice failed the last time, so the same reason is not explained at every Play. last: where the last piece started, so the next Play goes on there when the page was not changed.
+    var s = null, last = null, told = ''; // told: why the Google voice failed the last time, so the same reason is not explained at every Play. last: where the last piece started, so the next Play goes on there, unless the person went anywhere in between.
     function end() { if (s) { s = null; env.ui.playing(false); } }
     function stopHere() { if (s) env.native.stop(); end(); }
     function play() {
@@ -159,6 +159,7 @@ var Speak = (function () {
       env.ui.playing(true, true); s.n = env.native.start(s.lang, true); if (!s.n) return end(); // The app has left the screen.
       if (told !== e.fallback) { told = e.fallback; env.ui.say(s.why + GOES_ON, 'google'); }
     }
+    function left(stay) { stopHere(); if (!stay) last = null; }
     function piece(id) { var m = /^(\d+):(\d+)$/.exec(id || ''); return m && +m[1] === s.seq && s.pieces[+m[2]] ? +m[2] : -1; }
     function follow(o) { var cur = env.page.where(), p; if (cur && (p = env.page.pageOf(o)) !== cur.page) env.page.turn(p); }
     function started(k) {
@@ -174,9 +175,10 @@ var Speak = (function () {
       if (e.fallback) return fall(e);
       if (e.fail) { var w = WHY[e.fail] || WHY.engine, l = env.lang(), g = s.why ? s.why + ' ' : ''; end(); return env.ui.say(g + (typeof w === 'function' ? w(l ? ' (' + l + ')' : '') : w), e.fail); }
       if (e.stopped) return end();
-      if (e.err) { stopHere(); return env.ui.say(WHY.engine, 'engine'); }
+      if (e.err) { if (piece(e.err) < 0) return; stopHere(); // One of an earlier chapter is over and done.
+        return env.ui.say(WHY.engine, 'engine'); }
       var k;
-      if (e.start && (k = piece(e.start)) >= 0) started(k);
+      if (e.start) { if ((k = piece(e.start)) > s.heard) started(k); } // A late one would turn the page back.
       else if (e.done && (k = piece(e.done)) >= 0) {
         if (k > s.heard) started(k); // Some engines say nothing about the start of a short piece.
         if (k === s.pieces.length - 1) calm(over); // pump() has asked for more already, so there is none.
@@ -184,7 +186,7 @@ var Speak = (function () {
     }
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
     function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) follow(s.spot); if (f) f(); }
-    return { toggle: function () { if (s) stopHere(); else play(); }, event: event, left: stopHere, laid: laid };
+    return { toggle: function () { if (s) stopHere(); else play(); }, event: event, left: left, laid: laid };
   }
 
   // ---------------------------------------------------------------- the page

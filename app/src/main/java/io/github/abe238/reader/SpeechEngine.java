@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * Speaker.Engine on Android's TextToSpeech, with the voice that is installed. Only this class and DeviceVoice know Android's speech classes.
- * Only voices that work without a connection are used, so the text of the book never goes to a server through the speech app.
+ * Only voices that work without a connection are used, going by what the speech app says of them. It is another app, so what it does with the text is out of our hands.
  *
  * This class cannot make a sound. What becomes of a piece is up to DeviceVoice, and there are two of them: the one in src/release speaks,
  * the one in src/debug writes files and plays nothing. A build holds only its own, so a debug app has no code that could play.
@@ -76,10 +76,11 @@ abstract class SpeechEngine implements Speaker.Engine {
             main.postDelayed(late, START_MS);
             try { tts = new TextToSpeech(context, status -> onMain(() -> ready(status, lang, done))); }
             catch (RuntimeException x) { done.result("no_engine", "", 0); }
+            if (closed) release();  // It can fail before the constructor is back, and then tts was still empty.
         });
     }
 
-    private void ready(int status, String lang, Speaker.Opened done) {
+    void ready(int status, String lang, Speaker.Opened done) {
         if (closed) return;
         main.removeCallbacks(late);
         if (status != TextToSpeech.SUCCESS) { done.result("no_engine", "", 0); return; }
@@ -96,8 +97,12 @@ abstract class SpeechEngine implements Speaker.Engine {
             if (!p.code.isEmpty()) { done.result(p.code, "", 0); return; }
             voice = p.name;
             if (tts.setVoice(real.get(voice)) != TextToSpeech.SUCCESS || !holds()) { done.result("no_voice", "", 0); return; }
-            tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            AudioAttributes.Builder media = new AudioAttributes.Builder();
+            media.setUsage(AudioAttributes.USAGE_MEDIA);
+            media.setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
+            tts.setAudioAttributes(media.build());
             tts.setOnUtteranceProgressListener(new Progress());
+            if (closed) return;  // The voices can take seconds, and the stop comes from another thread.
             if (!guard.take()) { done.result("engine", "", 0); return; }
             done.result("", voice, TextToSpeech.getMaxSpeechInputLength());
         } catch (RuntimeException x) {
@@ -118,7 +123,7 @@ abstract class SpeechEngine implements Speaker.Engine {
     private static boolean has(Voice v, String feature) { return v.getFeatures() != null && v.getFeatures().contains(feature); }
 
     /** Whether tts still has the voice that was chosen, and it still works here alone. The engine is another app: it can be updated, or lose a voice, between two pieces. */
-    private boolean holds() {
+    boolean holds() {
         Voice v = tts.getVoice();
         return v != null && v.getName().equals(voice) && !network(v) && !missing(v);
     }
@@ -132,7 +137,11 @@ abstract class SpeechEngine implements Speaker.Engine {
             watch.gave(id);  // First, because the answer can come before utter() is back.
             main.removeCallbacks(look);
             main.postDelayed(look, LOOK_MS);
-            try { ok = holds() && utter(id, text) == TextToSpeech.SUCCESS; } catch (RuntimeException x) { MainActivity.log("speech", x); }
+            try {
+                ok = holds();
+                if (closed) return;  // Stopped while the engine answered.
+                ok = ok && utter(id, text) == TextToSpeech.SUCCESS;
+            } catch (RuntimeException x) { MainActivity.log("speech", x); }
             if (!ok) failed(id);
         });
     }
@@ -168,9 +177,10 @@ abstract class SpeechEngine implements Speaker.Engine {
             if (out.isEmpty()) return null;
             silent = speaking ? 0 : silent + 1;
             if (silent < SILENT && ++looks < STUCK) return null;
-            String first = out.iterator().next();
+            String last = null;
+            for (String id : out) last = id;  // The newest: an older one may be of a chapter that the page is done with.
             out.clear();
-            return first;
+            return last;
         }
     }
 
@@ -185,10 +195,10 @@ abstract class SpeechEngine implements Speaker.Engine {
 
     // ---- end
 
-    /** Only posts the work, so a slow engine holds up nobody who has a lock. */
+    /** Lets go at once on the main thread. From any other thread it only posts the work, so a slow engine holds up nobody. */
     @Override public void close() {
         closed = true;
-        main.post(this::release);
+        onMain(this::release);
     }
 
     void release() {

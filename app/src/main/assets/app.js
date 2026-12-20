@@ -325,7 +325,7 @@
     places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
-  function closeBook() { leave(); save(); closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { leave(); save(); unheard = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -471,12 +471,12 @@
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
       sheet.textContent = r[0].css; measure();
-      var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(r[0].frag.cloneNode(true));
+      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(r[0].frag.cloneNode(true));
       chap = i; broken = !!r[0].bad; chars = c.textContent.length; paintHighlights(); if (at.hit) paintHit(at.hit);
       return imagesReady(my).then(function () {
         if (my !== token) return;
         if (moved()) measure(); // The screen was turned while the pictures loaded.
-        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); if (ours) unheard = true; else save();
+        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); unheard = !!ours; if (!ours) save();
         // Only the neighbors stay in memory. Old tablets have little of it.
         Object.keys(cache).forEach(function (k) { if (/^\d+$/.test(k) && Math.abs(k - i) > 1) delete cache[k]; });
         setTimeout(function () { if (my === token && i + 1 < meta.spine.length) prepare(i + 1); }, 400);
@@ -553,11 +553,12 @@
     p.done = !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
   };
   function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
-  function leave() { unheard = false; if (window.Shelf && Shelf.read.left) Shelf.read.left(); } // The person goes somewhere. Called before anything moves or loads, so reading aloud ends at once.
+  // The person goes somewhere, or marks something here (stay). Called before anything moves or loads, so reading aloud ends at once. A chapter that nobody heard stays unheard, so the save of a closing book does not keep it.
+  function leave(stay) { if (window.Shelf && Shelf.read.left) Shelf.read.left(stay); }
   function turn(d) {
     leave(); if (busy) return;
-    if (page + d >= 0 && page + d < pages) { step(page + d); return; }
-    var i = chap + d; if (i < 0 || i >= meta.spine.length) return;
+    if (page + d >= 0 && page + d < pages) { unheard = false; step(page + d); return; }
+    var i = chap + d; if (i < 0 || i >= meta.spine.length) { unheard = false; return; }
     show(i, d > 0 ? { offset: 0 } : { last: true });
   }
   function moved() { return W !== window.innerWidth || tallAt !== window.innerHeight; }
@@ -598,7 +599,7 @@
   function startPick(x, y) {
     var at = charAt(x, y); if (at < 0) return;
     var t = plainText(), a = at, b = at; while (a > 0 && /\S/.test(t[a - 1])) a--; while (b < t.length && /\S/.test(t[b])) b++;
-    if (a === b) return; held = true; picking = { a: a, b: b, a0: a, b0: b, t: t }; drawPick();
+    if (a === b || busy) return; leave(true); held = true; picking = { s: chap, a: a, b: b, a0: a, b0: b, t: t }; drawPick();
   }
   function drawPick() { unwrap('mark.sel'); wrap(picking.a, picking.b, 'sel'); }
   function movePick(x, y) {
@@ -610,7 +611,7 @@
   function endPick() { unwrap('mark.sel'); picking = null; $('pick').hidden = true; }
   $('pickno').onclick = endPick;
   $('pickyes').onclick = function () {
-    var p = picking, hl = places[book.id].hl; endPick();
+    var p = picking, hl = places[book.id].hl; endPick(); if (p.s !== chap) return; // The numbers are of the chapter it was made in.
     if (p.old != null) hl.splice(p.old, 1);
     else {
       // Overlapping highlights join into one.
@@ -656,7 +657,7 @@
     if (picking) return endPick();
     if (!$('sheet').hidden) return chrome(false);
     var a = e.target.closest('a[data-h]'); if (a && follow(a.getAttribute('data-h'))) return;
-    var h = e.target.closest('mark.hl'); if (h) { var o = places[book.id].hl[+h.getAttribute('data-i')]; picking = { old: +h.getAttribute('data-i'), a: o.a, b: o.b }; return offerPick(e.clientY); }
+    var h = e.target.closest('mark.hl'); if (h && !busy) { leave(true); var o = places[book.id].hl[+h.getAttribute('data-i')]; picking = { s: chap, old: +h.getAttribute('data-i'), a: o.a, b: o.b }; return offerPick(e.clientY); }
     var x = e.clientX / W; if (x < 0.28) turn(-1); else if (x > 0.72) turn(1); else chrome(true);
   });
   $('reader').addEventListener('touchend', function (e) {
@@ -804,7 +805,7 @@
     keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
-    left: null, laid: null // speak.js hears when the person goes somewhere, and when the same text has a new layout.
+    left: null, laid: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
   };
 
   // For tests.

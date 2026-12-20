@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 
 import org.junit.Test;
 
@@ -17,6 +19,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * What the speech engine of Android and other apps can do to a reading. The Android classes here are the empty ones for tests: every method
@@ -25,7 +29,7 @@ import java.util.List;
 public class SpeechEngineTest {
     private final List<String> heard = new ArrayList<>();
     private final List<BroadcastReceiver> receivers = new ArrayList<>();
-    private int atStart = -1;
+    private int atStart = -1, asked;
 
     private final Speaker.Events events = new Speaker.Events() {
         @Override public void started(String id) { heard.add("start " + id); }
@@ -41,6 +45,7 @@ public class SpeechEngineTest {
         @Override public File getCacheDir() { return new File("does-not-exist"); }
         @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { receivers.add(r); return null; }
         @Override public void unregisterReceiver(BroadcastReceiver r) { receivers.remove(r); }
+        @Override public Object getSystemService(String name) { asked++; throw new Stop(); }
         /** The first thing open() asks about speech. The test goes no further. */
         @Override public PackageManager getPackageManager() { atStart = receivers.size(); throw new Stop(); }
     }
@@ -49,6 +54,8 @@ public class SpeechEngineTest {
 
     private final class Engine extends SpeechEngine {
         Engine() { super(new Device(), SpeechEngineTest.this.events); }
+        Runnable meanwhile = () -> { };  // What another thread does while the engine answers.
+        @Override boolean holds() { meanwhile.run(); return true; }
         @Override int utter(String id, String text) { throw new AssertionError("nothing is said here"); }
     }
 
@@ -72,6 +79,38 @@ public class SpeechEngineTest {
         e.close();
         e.open("en", (code, voice, limit) -> fail());
         assertTrue(receivers.isEmpty());
+    }
+
+    @Test public void aStopWhileTheVoiceIsCheckedSaysNothing() {
+        Engine e = new Engine();
+        e.tts = new TextToSpeech(null, null);
+        e.meanwhile = e::close;
+        e.say("1:0", "Not a word.");
+        assertTrue("and is no fault", heard.isEmpty());
+    }
+
+    @Test public void aStopWhileTheVoiceIsChosenNeverTakesTheSound() {
+        Engine e = new Engine();
+        e.tts = new TextToSpeech(null, null) {
+            @Override public Set<Voice> getVoices() { return Collections.singleton(new Voice("v", Locale.US, 300, 300, false, null) {
+                @Override public String getName() { return "v"; }
+                @Override public Locale getLocale() { return Locale.US; }
+            }); }
+        };
+        List<String> codes = new ArrayList<>();
+        e.ready(TextToSpeech.SUCCESS, "en", (code, voice, limit) -> codes.add(code));
+        assertEquals("the test gets as far as the sound", 1, asked);
+        e.meanwhile = () -> e.closed = true;  // Another thread. Its release() waits for the main thread.
+        e.ready(TextToSpeech.SUCCESS, "en", (code, voice, limit) -> codes.add(code));
+        assertEquals("not asked again", 1, asked);
+        assertEquals("and nobody is told", Collections.singletonList("engine"), codes);
+    }
+
+    @Test public void aStopOnTheMainThreadLetsGoAtOnce() {
+        Engine e = opened();
+        e.close();
+        assertTrue(receivers.isEmpty());
+        e.close();
     }
 
     @Test public void everyLossOfTheSoundEndsTheReading() {
@@ -109,7 +148,7 @@ public class SpeechEngineTest {
         w.gave("1:1");
         assertNull(w.look(true));
         assertNull("one silent look can fall between two pieces", w.look(false));
-        assertEquals("the piece it was at", "1:0", w.look(false));
+        assertEquals("the newest, because the page knows that one", "1:1", w.look(false));
         assertFalse("told once", w.waiting());
         assertNull(w.look(false));
     }
@@ -135,6 +174,16 @@ public class SpeechEngineTest {
         w.over("1:0");
         assertFalse(w.waiting());
         times(1000, () -> assertNull(w.look(false)));
+    }
+
+    @Test public void aPieceThatWasDroppedInAnEarlierChapterDoesNotHideTheFault() {
+        SpeechEngine.Watch w = new SpeechEngine.Watch();
+        w.gave("1:0");
+        w.gave("1:1");
+        w.over("1:1");
+        w.gave("3:0");
+        w.look(false);
+        assertEquals("the page does not listen to 1:0 any more", "3:0", w.look(false));
     }
 
     @Test public void aSlowPieceMayTakeTenMinutesButNotForever() {

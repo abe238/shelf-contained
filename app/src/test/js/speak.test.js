@@ -38,7 +38,7 @@ eq(Speak.say(of('icecream', [], [3]), { a: 0, b: 8 }), 'ice cream'); eq(cut('a',
 { const r = of('\u6f22\u00ad\u00ad\u00ad\u5b57 ends.\u00ad\u00ad'); eq(chunks(r).map(p => Speak.say(r, p)), ['\u6f22\u5b57 ends.'], 'covered letters are not said'); eq(chunks(r)[0], { a: 0, b: 11 }, 'and the positions stay'); }
 // The start of the word.
 { const ws = (t, from, breaks, gaps) => Speak.wordStart(of(t, breaks, gaps), from); eq([ws('An extraordinary', 8), ws('An extraordinary', 3), ws('An extraordinary', 2), ws('An', 0)], [3, 3, 2, 0]);
-  eq(ws('Part OneThen', 10, [8]), 8, 'never over a block'); eq(ws('icecream', 5, [], [3]), 3, 'nor over a line break'); eq(ws('\u3053\u3093\u306b\u3061\u306f', 3), 3, 'a script without spaces stays'); eq(ws('x'.repeat(500), 300), 300, 'nor far'); eq(ws('end\u2014start', 6), 4, 'a dash is an end'); }
+  eq(ws('Part OneThen', 10, [8]), 8, 'never over a block'); eq(ws('icecream', 5, [], [3]), 3, 'nor over a line break'); eq(ws('\u3053\u3093\u306b\u3061\u306f', 3), 3, 'a script without spaces stays'); eq(ws('x'.repeat(500), 300), 300, 'nor far'); eq(ws('end\u2014start', 6), 4, 'a dash is an end'); eq(ws('The end.', 8), 8, 'after the last letter there is no word'); }
 
 // ---- places where a block starts
 { const t = 'Part 1Paragraph 0. It goes on.Second one'; eq(cut(t, 400, [6, 30]), ['Part 1', 'Paragraph 0.', 'It goes on.', 'Second one'].map(x => x), 'a heading without a stop is one piece');
@@ -149,6 +149,17 @@ const ids = w => w.said.map(x => x.id);
   w = world(); w.page = 1; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), chunks(of(CHAPTERS[0]), PAGE, 400)[0]), 'from the first letter of the page');
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'from the piece that was spoken, when the page is the same');
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.env.page.now = () => ({ id: 'other', chap: 0, n: 3, page: 0, from: 0, lang: 'en', root: CHAPTERS[0] }); w.ready(); eq(w.said[0].t, 'First chapter.', 'another book starts at its page');
+
+  // Only Stop and Play goes on at the sentence. A move in between forgets it, also one that leads back to the same page, or the same book opened again. A selection is no move.
+  for (const [stay, goes] of [[false, 'First chapter.'], [true, Speak.say(of(CHAPTERS[0]), pieces[1])]]) for (const stopped of [true, false]) {
+    w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); if (stopped) w.c.toggle(); w.c.left(stay); eq(w.playing, false); w.said.length = 0; w.ready(); eq(w.said[0].t, goes, (stay ? 'a selection' : 'a move') + (stopped ? ' after the stop' : ' that stops it'));
+  }
+  // A picture after the last words: nothing is said again, and no page turns back.
+  w = world({ texts: ['The end.', 'Two.'], from: 8 }); w.page = 1; w.ready(); await w.tick(); eq([w.said.map(x => x.t), w.turned, w.chap], [['Two.'], [], 1], 'Play on the last picture goes on in the next chapter');
+
+  // Late news. An earlier piece does not turn the page back, and an error of an earlier chapter is not one of this chapter.
+  w = world(); w.ready(); w.pageOf = o => Math.floor(o / 10); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.ev({ start: '1:2' }); { const at = w.page, n = w.turned.length, kept = w.said.length; w.ev({ start: '1:0' }); w.ev({ start: '1:2' }); w.ev({ done: '1:0' }); eq([w.page, w.turned.length, w.said.length], [at, n, kept], 'a late start'); w.ev({ start: '1:3' }); assert(w.page > at && w.playing, 'and it goes on'); }
+  w = world({ texts: ['One.', 'Two. Three.'] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ err: '1:0' }); await w.tick(); w.ev({ err: '1:0' }); eq([w.chap, w.playing, w.messages], [1, true, []], 'a late error of an earlier chapter'); w.ev({ start: '3:0' }); w.ev({ start: '3:1' }); w.ev({ err: '3:0' }); eq([w.playing, w.stops, w.messages.length], [false, 1, 1], 'one of this chapter ends it');
 
   // A chapter that could not be read is skipped, not read out.
   w = world({ bad: { 0: true } }); w.ready(); await w.tick(); eq([w.chap, w.said[0].id], [2, '3:0'], 'skipped, and the empty one after it too');

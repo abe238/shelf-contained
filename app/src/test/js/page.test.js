@@ -366,10 +366,28 @@ function standIn() {
     await reopen(); await load(); await openA(); await play(); await go(0); await go(1); await end(1); await nap(50); await js('next.click()'); same(await on2(), false, 'a turn while the next chapter loads'); await nap(700);
     await reopen(); await play(); await go(0); await go(1); await end(1); await until('JSON.parse(state()).chap === 1'); await idle(); await js('save()'); same([(await mine()).s, (await mine()).done], [0, false], 'a chapter that was only opened by the reading is not yet the place'); await until('T.spoke.length > 2'); await go(2); same([(await mine()).s, (await mine()).done], [1, true], 'it is from its first words on');
 
+    // Until those words, closing the book keeps the old place: after a fault of the engine, after a stop, or at once. A turn by hand makes it the place.
+    const opened = async hl => { await reopen({ hl: hl || [] }); await play(); await go(0); await go(1); await end(1); await until('JSON.parse(state()).chap === 1'); await idle(); await until('T.spoke.length > 2'); };
+    for (const [what, how] of [['closing', '1'], ['a fault', `onSpeech({ s: T.session, err: T.spoke[2].id })`], ['a stop', `${listen}.click()`]]) { await opened(); await js(`${how}; while (back()); 1`); same([(await mine()).s, (await mine()).done], [0, false], what + ' before the first words keeps the old place'); }
+    await opened(); await js('next.click(); while (back()); 1'); same([(await mine()).s, (await mine()).done], [1, true], 'a turn by hand at the end of the book counts');
+    await opened(); await js('while (back()); Shelf.openBook(T.books[0])'); await idle(); await js('next.click()'); await idle(); same((await mine()).s, 1, 'and the next time it is open its places are saved as ever');
+
+    // A selection ends the reading, and belongs to its chapter.
+    const old2 = { s: 1, a: 0, b: 11, p: .9, t: 'Second part' }, word = `(() => { const r = document.createRange(), n = document.createTreeWalker(${id('c')}, 4).nextNode(); r.setStart(n, 0); r.setEnd(n, 3); const b = r.getClientRects()[0]; return [b.left + 5, b.top + 5]; })()`;
+    const hold = async () => { const [x, y] = await js(word); await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await nap(600); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+    await reopen({ hl: [old2] }); await js('T.stopped = 0'); await play(); await go(0); await go(1); await hold(); same([await js(`${id('pick')}.hidden`), await on2(), await js('T.stopped')], [false, false, 1], 'a selection ends the reading'); await end(1); await nap(600); same((await st()).chap, 0, 'and no chapter comes');
+    await js(`${id('pickyes')}.click()`); same((await mine()).hl.map(h => [h.s, h.t]), [[0, 'First'], [1, 'Second part']], 'the highlight is in its own chapter, and the other one stays');
+    await play(); await go(0); await js(`${id('c')}.querySelector('mark.hl').click()`); same([await js(`${id('pickyes')}.textContent`), await on2()], ['Remove highlight', false], 'so does a tap on a highlight'); await js(`${id('pickno')}.click()`);
+    await reopen({ hl: [old2] }); await hold(); await js('Shelf.read.open(1)'); await until('JSON.parse(state()).chap === 1'); await idle(); same([await js(`${id('pick')}.hidden`), (await mine()).hl], [true, [old2]], 'a selection does not outlive its chapter');
+
     // What is said: words apart at line breaks, no small letters twice, whole words, a language with an underscore. The positions are the stored ones.
     parts['a.html'] = { html: '<p>ice<br/>cream and \u00bd</p>tail<hr/>rule<p><ruby>\u6f22<rp>(</rp><rt>kan</rt><rp>)</rp></ruby>\u5b57 ends.</p><table><tr><td>\u00be</td><td>* * *</td><td>extraordinary</td></tr></table>' };
     await reopen({}, `T.tongue = 'en_US'`); await play(); same(await js('T.lang'), 'en-US', 'an underscore in the language'); for (let i = 0; i < 5; i++) await go(i); same((await spoken()).map(x => x.t), ['ice cream and \u00bd', 'tail', 'rule', '\u6f22\u5b57 ends.', '\u00be', 'extraordinary'], 'what is said');
     is(await js(`(() => { const r = Speak.read(${id('c')}), t = ${id('c')}.textContent.replace(/\\u00ad/g, ''); return r.text.length === t.length && [...r.text].every((x, i) => x === '\\u00ad' || x === t[i]); })()`), 'the positions are those of the stored places');
+
+    // Play on a picture after the last words goes on in the next chapter, and the page does not turn back.
+    parts['p.html'] = { html: '<p><img src="p.svg"/></p>' }; parts['a.html'] = { html: '<p>The end.</p><p style="break-before:column"><img src="p.svg"/></p>' };
+    await reopen(); await js('next.click()'); await nap(300); const pic = await st(); is(pic.pages > 1 && pic.page === pic.pages - 1 && pic.chap === 0, 'a page with only a picture'); await play(); await until('T.spoke.length > 0'); same([(await spoken())[0].t, (await st()).chap], ['Second part here.', 1], 'nothing is said twice');
 
     // Parts without words are not opened, and a book without any says so and stays where it is.
     parts['p.html'] = { html: '<p><img src="p.svg"/></p>' }; parts['a.html'] = { html: '<p>Only this.</p>' };

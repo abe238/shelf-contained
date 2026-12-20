@@ -2,7 +2,7 @@
 
 ## 1.2.0
 
-- Reads a book aloud with the voice of your device, and turns the pages along. Only voices that work offline are used.
+- Reads a book aloud with the voice of your device, and turns the pages along. Only voices that the speech engine says work offline are used.
 - A card for voices, with a tip for a better free and offline voice on Android 10 and newer.
 - A Google Cloud voice with your own key, off until you turn it on. The text of the book goes to Google while it reads, and past the free amount Google charges you. The app counts the characters on this device and stops at a monthly limit.
 - A guide for all three: [docs/read-aloud.md](docs/read-aloud.md).

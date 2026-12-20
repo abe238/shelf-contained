@@ -1,6 +1,6 @@
 # Privacy
 
-Shelf Contained has no app account, no ads and no analytics. Your library and reading activity stay on your device. One thing can change that, and only you can turn it on: the Google Cloud voice sends the text of a book to Google while it reads. See [Reading aloud](#reading-aloud).
+Shelf Contained has no app account, no ads and no analytics. The app keeps your library and reading activity on your device. Apart from a backup that you save yourself, which holds your highlights, the text of a book leaves the app only when you tap **Play**. It then goes to the speech engine of your device, which is another app, or to Google if you turned on the Google Cloud voice. See [Reading aloud](#reading-aloud).
 
 This page says exactly when the app connects, to whom, and what it sends.
 
@@ -39,7 +39,7 @@ The app sends no cookies and no Referer, and it keeps no web cache. The released
 
 Only after you tap Play in a book.
 
-**The voice of your device.** This is the normal one. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, checks that again before every piece, and tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
+**The voice of your device.** This is the normal one. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, checks that again before every piece, and tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules, so Shelf Contained cannot check or control what it does with the text. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
 
 **The Google Cloud voice.** Off until you turn it on, accept a warning, and give the app your own Google key. Then, while it reads:
 

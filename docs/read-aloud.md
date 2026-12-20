@@ -20,7 +20,7 @@ Prices, menus and versions on this page come from the official pages linked here
 
 The pages turn by themselves. Turn one yourself and the reading stops, because you clearly have other plans. It also stops when you close the book, leave the app, unplug your headphones, or another app wants the sound. The volume keys work as usual.
 
-The app uses only voices that work without a connection, so this is fine with **Offline** on.
+The app uses only voices that the speech engine says work without a connection, so this is fine with **Offline** on. The engine is another app, and Shelf Contained cannot control what it does.
 
 **No voice, or the wrong language?** On most devices, open **Settings**, **Accessibility**, **Text-to-speech output**. Pick the engine and the language there, and use **Install voice data** for another language. Names differ a little per device. ([Google's help page](https://support.google.com/accessibility/android/answer/6006983))
 
