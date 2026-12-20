@@ -1,5 +1,14 @@
 # Changes
 
+## 1.3.0
+
+- Reads PDF files without a password. Each page is shown the way it was made, and it fits the screen when you open it.
+- Zoom with two fingers, with a double tap in the middle of the page, or with the slider in the reading settings. The zoom stays when you turn the page.
+- Night colors, bookmarks, favorites, progress and your place work as in any book. Search, highlights, typefaces, links and read aloud do not work in a PDF.
+- A page that is damaged or takes too long says so, and you can turn past it.
+- The pages are drawn in a separate process that has no access to your files or the network.
+- Book servers, the Project Gutenberg search and shared links still bring no PDF files.
+
 ## 1.2.0
 
 - Reads a book aloud with the voice of your device, and turns the pages along. Only voices that the speech engine says work offline are used.

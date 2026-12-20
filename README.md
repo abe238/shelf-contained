@@ -14,7 +14,7 @@ Your old tablet wants a job. Give it one.</p>
 
 <p align="center">
 <img alt="Android 6.0+" src="https://img.shields.io/badge/Android-6.0%2B-0f6b62">
-<img alt="EPUB and MOBI" src="https://img.shields.io/badge/reads-EPUB%20%C2%B7%20MOBI-d9ac78">
+<img alt="EPUB, MOBI and PDF" src="https://img.shields.io/badge/reads-EPUB%20%C2%B7%20MOBI%20%C2%B7%20PDF-d9ac78">
 <img alt="No account, ads or analytics" src="https://img.shields.io/badge/account%20%C2%B7%20ads%20%C2%B7%20analytics-none-1d2322">
 <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-566361">
 </p>
@@ -23,7 +23,7 @@ Your old tablet wants a job. Give it one.</p>
 
 I found an old TV remote in a box. Turned out it was an Android tablet. Now it's my favorite e-reader.
 
-Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUB and MOBI files, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
+Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUB, MOBI and PDF files, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
 
 No account. No ads. No feed trying to eat your evening. Just you and the book.
 
@@ -75,21 +75,23 @@ Comfortable in a terminal? See [Build from the command line](#build).
 
 ## What it reads
 
-**EPUB and MOBI (DRM-free).**
+**EPUB, MOBI and PDF (DRM-free).**
 
 | Format | Works |
 | --- | --- |
 | EPUB without copy protection | Yes |
-| PDF | No |
 | MOBI, PRC, AZW and AZW3 without copy protection | Yes, from version 1.1 |
+| PDF without a password | Yes, from version 1.3, as pages |
 | Any book with copy protection (DRM) | No |
 | KFX and other formats | No |
 
 A Kindle-type book is turned into an EPUB once, on your device, when you add it. Fonts inside it are left out. Keep the original file if you want it: the app keeps only the converted book.
 
+A PDF is a stack of fixed pages, so the app shows each page the way it was made. Zoom with two fingers or with the slider in the reading settings. Night colors, bookmarks and your place work. Search, highlights, typefaces, links and read aloud do not.
+
 ## Adding a book
 
-- On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB or MOBI files.
+- On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB, MOBI or PDF files.
 - Use **Share** from another app, or **Open with** from a file manager.
 - Share the link of an EPUB or MOBI file from your browser: hold the link, tap **Share link**, and pick Shelf Contained. The app asks, downloads the book and opens it. This also helps on old Android versions, where the browser refuses many sites because it does not know their certificates.
 - A book you already have is not added twice. It moves to the front when the shelf is sorted by **Recent**.
@@ -130,7 +132,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud was tested in silence, on the emulators only, and the Google Cloud voice has never run with a real key.
+Version 1.3.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud was tested in silence, on the emulators only, and the Google Cloud voice has never run with a real key.
 
 ## Build
 
