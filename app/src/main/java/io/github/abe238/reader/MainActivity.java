@@ -668,6 +668,7 @@ public final class MainActivity extends Activity {
         /** Android ended the part that draws the page, for lack of memory. Without this it would end the whole app. The book is closed, so it cannot happen in a circle. */
         @Override @TargetApi(26) public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
             closeBook();
+            awake(false);  // The page that held the screen on is gone.
             root.removeView(v);
             web = null;
             ready = false;  // News for the page, such as the place picked for a backup, waits for the next one.
