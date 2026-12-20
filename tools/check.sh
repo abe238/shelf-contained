@@ -86,9 +86,9 @@ group_gradle() {
   need_java || return 1
   need_sdk || return 1
   if [ "${#gradle_args[@]}" -gt 0 ]; then
-    ./gradlew -q testDebugUnitTest lintDebug assembleDebug "${gradle_args[@]}" || return 1
+    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac "${gradle_args[@]}" || return 1
   else
-    ./gradlew -q testDebugUnitTest lintDebug assembleDebug || return 1
+    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac || return 1
   fi
   app_contents
 }
@@ -100,7 +100,21 @@ app_contents() {
     case "$list" in *"assets/${f##*assets/} "*) ;; *) echo "missing in the app file: ${f##*assets/}"; rc=1 ;; esac
   done
   case "$list" in *kotlin/*) echo "the app file holds Kotlin"; rc=1 ;; esac
+  silence || rc=1
   return $rc
+}
+# What was built, not what the source says: the debug app holds no call that speaks, and the release class does.
+silence() {
+  python3 -I - app/build/outputs/apk/debug/app-debug.apk app/build/intermediates/javac/release/compileReleaseJavaWithJavac/classes/io/github/abe238/reader/DeviceVoice.class <<'PY'
+import re, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+dex = b''.join(z.read(n) for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n))
+has = lambda name: bytes([len(name)]) + name + b'\0' in dex  # A name in a dex file: its length, the text, a zero.
+bad = ['the debug app can play: ' + n.decode() for n in (b'speak', b'playEarcon', b'playSilentUtterance', b'Landroid/media/MediaPlayer;', b'Landroid/media/AudioTrack;', b'Landroid/media/SoundPool;') if has(n)]
+if not has(b'synthesizeToFile'): bad.append('the debug app has no silent voice')
+if b'\x00\x05speak' not in open(sys.argv[2], 'rb').read(): bad.append('the release voice does not speak')
+print('\n'.join(bad)); sys.exit(bool(bad))
+PY
 }
 group_page() {
   need_node || return 1

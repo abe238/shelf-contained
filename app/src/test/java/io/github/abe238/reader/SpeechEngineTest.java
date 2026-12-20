@@ -1,0 +1,102 @@
+package io.github.abe238.reader;
+
+import static org.junit.Assert.*;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * What the speech engine of Android and other apps can do to a reading. The Android classes here are the empty ones for tests: every method
+ * does nothing and answers null, 0 or false, and work for the main thread runs at once. So this shows our side only, and no engine runs.
+ */
+public class SpeechEngineTest {
+    private final List<String> heard = new ArrayList<>();
+    private final List<BroadcastReceiver> receivers = new ArrayList<>();
+    private int atStart = -1;
+
+    private final Speaker.Events events = new Speaker.Events() {
+        @Override public void started(String id) { heard.add("start " + id); }
+        @Override public void done(String id) { heard.add("done " + id); }
+        @Override public void failed(String id) { heard.add("err " + id); }
+        @Override public void interrupted(String reason) { heard.add(reason); }
+    };
+
+    private final class Device extends ContextWrapper {
+        Device() { super(null); }
+        @Override public Context getApplicationContext() { return this; }
+        @Override public File getCacheDir() { return new File("does-not-exist"); }
+        @Override public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { receivers.add(r); return null; }
+        @Override public void unregisterReceiver(BroadcastReceiver r) { receivers.remove(r); }
+        /** The first thing open() asks about speech. The test goes no further. */
+        @Override public PackageManager getPackageManager() { atStart = receivers.size(); throw new Stop(); }
+    }
+
+    private static final class Stop extends RuntimeException { }
+
+    private final class Engine extends SpeechEngine {
+        Engine() { super(new Device(), SpeechEngineTest.this.events); }
+        @Override int utter(String id, String text) { throw new AssertionError("nothing is said here"); }
+    }
+
+    private Engine opened() {
+        Engine e = new Engine();
+        try { e.open("en", (code, voice, limit) -> { }); fail(); } catch (Stop here) { }
+        return e;
+    }
+
+    @Test public void headphonesThatGoWhileTheEngineStartsEndTheReading() {
+        Engine e = opened();
+        assertEquals("the app listens before it asks for an engine", 1, atStart);
+        receivers.get(0).onReceive(null, null);
+        assertEquals(Collections.singletonList("noisy"), heard);
+        e.release();
+        assertTrue("and lets go", receivers.isEmpty());
+    }
+
+    @Test public void anEngineThatWasClosedFirstOpensNothing() {
+        Engine e = new Engine();
+        e.close();
+        e.open("en", (code, voice, limit) -> fail());
+        assertTrue(receivers.isEmpty());
+    }
+
+    @Test public void everyLossOfTheSoundEndsTheReading() {
+        SoundGuard g = new SoundGuard(new Device(), events);
+        g.focus(AudioManager.AUDIOFOCUS_GAIN);
+        assertTrue(heard.isEmpty());
+        g.focus(AudioManager.AUDIOFOCUS_LOSS);
+        g.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+        g.focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK);
+        assertEquals(Arrays.asList("focus", "focus", "focus"), heard);
+        g.close();
+        g.focus(AudioManager.AUDIOFOCUS_LOSS);
+        assertEquals("not after the end", 3, heard.size());
+    }
+
+    @Test public void aPieceTheEngineDropsCountsAsFailed() {
+        Engine e = new Engine();
+        SpeechEngine.Progress p = e.new Progress();
+        p.onStart("1:0");
+        p.onDone("1:0");
+        p.onStop("1:1", true);
+        p.onError("1:2", -1);
+        assertEquals(Arrays.asList("start 1:0", "done 1:0", "err 1:1", "err 1:2"), heard);
+        e.close();
+        p.onStop("1:3", true);
+        p.onStart("1:3");
+        assertEquals("our own stop is no failure", 4, heard.size());
+    }
+}

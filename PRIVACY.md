@@ -23,7 +23,7 @@ A connection is refused while a book is open, and while the **Offline** button i
 - Project Gutenberg, at https://www.gutenberg.org (or gutenberg.org), for the Free books search and downloads.
 - The server of a book link that you share with the app. A download link often leads to another server, so the app follows it there, only over `https://` and never with a login. The question before the download says so and names the first server. The address of the link is not kept.
 
-That is the complete list. The text links on the Free books tab (Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Libby) and the Gutenberg terms link open your web browser. After that, your browser's own rules apply. The app sends nothing to those sites itself.
+That is the complete list. The text links on the Free books tab (Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Libby) and the Gutenberg terms link open your web browser. So does the F-Droid button on the Voices card, which opens the page of a voice app on f-droid.org. After that, your browser's own rules apply. The app sends nothing to those sites itself.
 
 ## What a server can see
 
@@ -35,7 +35,7 @@ The app sends no cookies and no Referer, and it keeps no web cache. The released
 
 ## Reading aloud
 
-Only after you tap Play in a book. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, and it tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
+Only after you tap Play in a book. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, checks that again before every piece, and it tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
 
 ## Logins
 

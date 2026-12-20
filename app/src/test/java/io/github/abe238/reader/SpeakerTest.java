@@ -10,22 +10,24 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /** The states of reading aloud and the choice of a voice, against a fake engine. Nothing here can make a sound. */
 public class SpeakerTest {
     /** An engine that does only what the test tells it to. */
-    private static final class Fake implements Speaker.Engine {
+    private final class Fake implements Speaker.Engine {
         final Speaker.Events events;
         final List<String> said = new ArrayList<>();
         Speaker.Opened pending;
         String lang;
         int closed;
+        boolean locked;
 
         Fake(Speaker.Events events) { this.events = events; }
 
         @Override public void open(String lang, Speaker.Opened done) { this.lang = lang; pending = done; }
         @Override public void say(String id, String text) { said.add(id + "=" + text); }
-        @Override public void close() { closed++; }
+        @Override public void close() { closed++; locked |= Thread.holdsLock(speaker); }
     }
 
     private final List<Fake> engines = new ArrayList<>();
@@ -34,6 +36,8 @@ public class SpeakerTest {
 
     @Before public void setUp() {
         speaker = new Speaker(e -> { Fake f = new Fake(e); engines.add(f); return f; }, json -> { try { heard.add(new JSONObject(json)); } catch (Exception x) { throw new AssertionError(x); } });
+        speaker.screen(true);
+        speaker.book(true);
     }
 
     private Fake last() { return engines.get(engines.size() - 1); }
@@ -197,12 +201,81 @@ public class SpeakerTest {
         }
     }
 
+    // ---- only while a book is open and on the screen
+
+    @Test public void nothingStartsBeforeThereIsABookOnTheScreen() {
+        Speaker fresh = new Speaker(e -> { throw new AssertionError("an engine was made"); }, json -> fail(json));
+        assertEquals(0, fresh.start("en"));
+        fresh.screen(true);
+        assertEquals(0, fresh.start("en"));
+        fresh.screen(false);
+        fresh.book(true);
+        assertEquals(0, fresh.start("en"));
+        assertFalse(fresh.active());
+    }
+
+    @Test public void aStartThatComesAfterTheAppLeftTheScreenIsRefused() {
+        speaker.screen(false);
+        assertEquals(0, speaker.start("en"));
+        assertTrue(engines.isEmpty() && heard.isEmpty());
+        speaker.screen(true);
+        assertEquals("back on the screen", 1, speaker.start("en"));
+    }
+
+    @Test public void aStartThatComesAfterTheBookWasClosedIsRefused() {
+        speaker.book(false);
+        assertEquals(0, speaker.start("en"));
+        speaker.book(true);
+        assertEquals(1, speaker.start("en"));
+    }
+
+    @Test public void leavingTheScreenOrTheBookEndsTheReadingInTheSameStep() {
+        ready("en", 100);
+        speaker.screen(false);
+        assertEquals(1, last().closed);
+        assertTrue(lastEvent().contains("\"screen\""));
+        speaker.screen(true);
+        ready("en", 100);
+        speaker.book(false);
+        assertEquals(1, last().closed);
+        assertTrue(lastEvent().contains("\"book\""));
+        assertFalse(speaker.active());
+    }
+
+    /** Starts and leavings from two threads, many times: whatever the order, no engine is left when the app is away. */
+    @Test public void noEngineSurvivesARace() throws Exception {
+        for (int i = 0; i < 2000; i++) {
+            speaker.screen(true);
+            Thread t = new Thread(() -> speaker.start("en"));
+            t.start();
+            speaker.screen(false);
+            t.join();
+            assertFalse(speaker.active());
+        }
+        for (Fake f : engines) assertEquals(1, f.closed);
+    }
+
+    @Test public void anEngineIsNeverClosedWithTheLockHeld() {
+        ready("en", 100); speaker.stop("pause");
+        ready("en", 100); speaker.screen(false); speaker.screen(true);
+        ready("en", 100); speaker.book(false); speaker.book(true);
+        ready("en", 100); last().events.interrupted("focus");
+        speaker.start("en"); last().pending.result("no_voice", "", 0);
+        speaker.start("en"); speaker.start("fr"); speaker.stop("pause");
+        assertEquals(7, engines.size());
+        for (Fake f : engines) { assertEquals(1, f.closed); assertFalse(f.locked); }
+    }
+
     // ---- the voice
 
     private static Speaker.Voice v(String name, String lang, String country, boolean network, boolean missing) { return new Speaker.Voice(name, lang, country, network, missing); }
 
     private static String pick(String tag, Speaker.Voice... all) {
-        Speaker.Pick p = Speaker.pick(Arrays.asList(all), tag);
+        return pick(tag, null, Locale.US, all);
+    }
+
+    private static String pick(String tag, String preferred, Locale device, Speaker.Voice... all) {
+        Speaker.Pick p = Speaker.pick(Arrays.asList(all), tag, preferred, device);
         return p.code.isEmpty() ? p.name : p.code;
     }
 
@@ -246,14 +319,31 @@ public class SpeakerTest {
     }
 
     @Test public void aBlankLanguageIsTheLanguageOfTheDevice() {
-        java.util.Locale was = java.util.Locale.getDefault();
-        try {
-            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("de-DE"));
-            assertEquals("de", pick("", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
-            assertEquals("de", pick(null, v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
-            assertEquals("de", pick("und", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
-            assertEquals("de", pick("x-garbage", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
-        } finally { java.util.Locale.setDefault(was); }
+        for (String tag : new String[] { "", null, "und", "x-garbage" })
+            assertEquals("de", pick(tag, null, Locale.GERMANY, v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
+    }
+
+    @Test public void theVoiceThePersonChoseComesFirstWhenItFits() {
+        Speaker.Voice[] all = { v("a-gb", "en", "GB", false, false), v("b-au", "en", "AU", false, false), v("c-fr", "fr", "FR", false, false), v("d-net", "en", "US", true, false), v("e-gone", "en", "US", false, true) };
+        assertEquals("b-au", pick("en-GB", "b-au", Locale.US, all));
+        assertEquals("another language", "a-gb", pick("en-GB", "c-fr", Locale.US, all));
+        assertEquals("an online one", "a-gb", pick("en-GB", "d-net", Locale.US, all));
+        assertEquals("one that is not there", "a-gb", pick("en-GB", "e-gone", Locale.US, all));
+        assertEquals("unknown", "a-gb", pick("en-GB", "zzz", Locale.US, all));
+    }
+
+    @Test public void thenTheCountryOfTheBookThenOfTheDeviceThenTheName() {
+        Speaker.Voice[] all = { v("a-au", "en", "AU", false, false), v("b-none", "en", "", false, false), v("c-us", "en", "US", false, false), v("d-gb", "en", "GB", false, false) };
+        assertEquals("d-gb", pick("en-GB", null, Locale.US, all));
+        assertEquals("c-us", pick("en", null, Locale.US, all));
+        assertEquals("c-us", pick("en-IN", null, Locale.US, all));
+        assertEquals("a-au", pick("en", null, Locale.GERMANY, all));
+    }
+
+    @Test public void threeLetterAndTwoLetterCountriesAreOne() {
+        assertEquals("b", pick("en-US", null, Locale.UK, v("a", "eng", "GBR", false, false), v("b", "eng", "USA", false, false)));
+        assertEquals("b", pick("en_us", null, Locale.UK, v("a", "eng", "GBR", false, false), v("b", "eng", "usa", false, false)));
+        assertEquals("an invented country", "a", pick("en-QQ", null, Locale.UK, v("b", "en", "US", false, false), v("a", "en", "QQ", false, false)));
     }
 
     @Test public void aVoiceWithNoLanguageIsNeverChosen() {

@@ -46,13 +46,19 @@ final class Bridge {
 
     // ---- read aloud. Answers come through onSpeech(event). Nothing starts before speakStart, and a book can only be read by the device's own voice.
 
-    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries. */
-    @JavascriptInterface public int speakStart(String lang) { return app.speaker.start(lang); }
+    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries, or 0 when no book is open or the app is not on the screen. */
+    @JavascriptInterface public int speakStart(String lang) { return app.speakStart(lang); }
 
     /** Queues a piece, after the answer {ready, max}. Pieces are at most max letters. */
     @JavascriptInterface public void speakSay(int session, String id, String text) { app.speaker.say(session, id, text); }
 
     @JavascriptInterface public void speakStop() { app.speaker.stop("pause"); }
+
+    /** Opens the voice settings of the device. False when there are none. */
+    @JavascriptInterface public boolean chooseVoice() { return app.chooseVoice(); }
+
+    /** Whether the voice that the page recommends runs here. It needs Android 10. */
+    @JavascriptInterface public boolean voiceTip() { return android.os.Build.VERSION.SDK_INT >= 29; }
 
     // ---- settings and the screen
 
