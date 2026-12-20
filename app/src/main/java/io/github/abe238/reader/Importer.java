@@ -88,7 +88,7 @@ class Importer {
             }
             String id = hex(sha.digest());
             if (pdf && pdfs != null && isPdf(temp)) return installPdf(temp, id, size, name, origin);
-            return install(temp, id, size, name, origin);
+            return install(temp, id, size, name, origin, pdf && pdfs != null);
         } catch (Throwable x) {
             return new Result(room() < RESERVE ? NO_ROOM : FAILED, "", name);
         } finally {
@@ -97,8 +97,8 @@ class Importer {
     }
 
     /** One at a time, but only from here on: a slow download must not keep a file from this tablet waiting. */
-    private synchronized Result install(File temp, String id, long size, String name, String origin) throws IOException {
-        Result again = duplicate(id, origin);
+    private synchronized Result install(File temp, String id, long size, String name, String origin, boolean pdf) throws IOException {
+        Result again = duplicate(id, name, origin, pdf);
         if (again != null) return again;
         Shelf.Entry e = new Shelf.Entry();
         File made = null;
@@ -117,11 +117,12 @@ class Importer {
         }
     }
 
-    /** The book is on the shelf already: it moves to the front, and keeps what it is. Null when it is new. */
-    private Result duplicate(String id, String origin) throws IOException {
+    /** The book is on the shelf already: it moves to the front, and keeps what it is. Null when it is new. Without pdf, a PDF is refused here like any other, and nothing changes. */
+    private Result duplicate(String id, String name, String origin, boolean pdf) throws IOException {
         synchronized (shelf) {  // The person may be removing this book right now. Then it is a new one.
             Shelf.Entry had = shelf.get(id), e = new Shelf.Entry();
             if (had == null) return null;
+            if (had.pdf && !pdf) return new Result(NOT_EPUB, "", name);
             e.id = id; e.title = had.title; e.author = had.author; e.cover = had.cover; e.size = had.size; e.pdf = had.pdf;
             e.origin = origin.isEmpty() ? had.origin : origin;
             e.added = shelf.now();
@@ -135,14 +136,14 @@ class Importer {
      * holds up no other book. Only putting it on the shelf is done one at a time, and by then it may have arrived a second time.
      */
     private Result installPdf(File temp, String id, long size, String name, String origin) throws Exception {
-        Result known = duplicate(id, origin);  // Not worth asking the service about, and not worth waiting for a Kindle book that is being converted.
+        Result known = duplicate(id, name, origin, true);  // Not worth asking the service about, and not worth waiting for a Kindle book that is being converted.
         if (known != null) return known;
         Info i = pdfs.look(temp);
         if (!OK.equals(i.code)) return new Result(Arrays.asList(DAMAGED, LOCKED, STOPPED, TOO_BIG, NO_ROOM).contains(i.code) ? i.code : FAILED, "", name);
         if (i.pages < 1) return new Result(DAMAGED, "", name);
         if (i.pages > MAX_PAGES) return new Result(TOO_BIG, "", name);
         synchronized (this) {
-            Result again = duplicate(id, origin);
+            Result again = duplicate(id, name, origin, true);
             if (again != null) return again;
             Shelf.Entry e = new Shelf.Entry();
             File cover = shelf.coverFile(id), book = shelf.pdfFile(id);
@@ -208,7 +209,7 @@ class Importer {
     }
 
     /** Not a ZIP, a locked or a Kindle book, which are told first: those are what they were, whatever else they hold. Then the mark of a PDF at the very start. */
-    private static boolean isPdf(File f) throws IOException {
+    static boolean isPdf(File f) throws IOException {
         if (zip(f) || locked(f) || Mobi.is(f)) return false;
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) { return r.length() >= 5 && r.readInt() == 0x25504446 && r.readByte() == '-'; }
     }

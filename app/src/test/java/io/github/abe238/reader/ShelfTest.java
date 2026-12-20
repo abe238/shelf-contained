@@ -151,18 +151,26 @@ public class ShelfTest {
         pdf();
         Books.write(new File(dir.getRoot(), "shelf.json"), "{\"books\":[{\"id".getBytes());
         Books.write(new File(dir.getRoot(), "books/notes.pdf"), new byte[3]);
-        String q = "00000000000000b2";  // A PDF is never opened, even when what it holds is an EPUB.
-        new Books("An EPUB in disguise", "X").file(new File(dir.getRoot(), "books/" + q + ".pdf"));
+        String q = "00000000000000b2";
+        Books.write(shelf.pdfFile(q), "%PDF-1.4 nothing more".getBytes());  // Only the start is looked at.
+        String[] others = { "00000000000000c1", "00000000000000c2", "00000000000000c3", "00000000000000c4" };  // Named like a PDF, and none by the rule of the importer.
+        new Books("An EPUB in disguise", "X").file(shelf.pdfFile(others[0]));
+        Books.write(shelf.pdfFile(others[1]), new byte[0]);
+        Books.write(shelf.pdfFile(others[2]), " %PDF-1.4".getBytes());
+        byte[] kindle = new Kindles().old("<html><body><p>Hello.</p></body></html>");
+        System.arraycopy("%PDF-".getBytes(), 0, kindle, 0, 5);
+        Books.write(shelf.pdfFile(others[3]), kindle);
         Shelf s = again();
         assertNull(s.get(P));
         assertTrue(s.recover());
         assertEquals("Untitled", s.get(q).title);
+        for (String o : others) { assertNull(o, s.get(o)); assertTrue("nothing is deleted", s.pdfFile(o).isFile()); }
         assertFalse(s.recover());
         assertTrue(s.get(P).pdf);
         assertEquals("Untitled", s.get(P).title);  // Nothing opens a PDF here, so there is no title to find.
         assertTrue(s.get(P).cover);
         assertEquals(P + ".pdf", s.bookFile(P).getName());
-                assertEquals(4, again().json().length());
+        assertEquals(4, again().json().length());
         assertEquals(2, again().json().toString().split("\"kind\":\"pdf\"", -1).length - 1);
     }
 }

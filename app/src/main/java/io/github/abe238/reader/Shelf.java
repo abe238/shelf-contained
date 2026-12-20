@@ -108,7 +108,7 @@ final class Shelf {
         return true;
     }
 
-    /** Books that are in the folder but not on the list, after a crash or a damaged list. True when there were any. A PDF is never opened here, so it comes back as Untitled. */
+    /** Books that are in the folder but not on the list, after a crash or a damaged list. True when there were any. A PDF is never opened here, so it comes back as Untitled, and only when it begins like one. */
     boolean recover() {
         File[] all = books.listFiles();
         boolean news = false;
@@ -116,6 +116,7 @@ final class Shelf {
             boolean pdf = f.getName().endsWith(".pdf");
             String id = f.getName().replace(pdf ? ".pdf" : ".epub", "");
             if (!isId(id) || !f.equals(pdf ? pdfFile(id) : epubFile(id)) || get(id) != null) continue;
+            if (pdf) try { if (!Importer.isPdf(f)) continue; } catch (IOException unread) { continue; }
             Entry e = new Entry();
             e.id = id;
             e.pdf = pdf;

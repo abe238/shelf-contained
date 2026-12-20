@@ -257,6 +257,22 @@ public class PdfImportTest {
         assertEquals(0, names("books").size() + names("covers").size() + incoming().list().length);
     }
 
+    @Test public void aPdfThatIsHereIsStillNoneForAServer() throws Exception {
+        String id = add(pdf("here"), "here.pdf").id;
+        in.add(new Books("E", "X").stream(), "", "");
+        String before = shelf.json().toString();
+        Importer bare = new Importer(shelf, covers, incoming());
+        for (Importer.Result r : new Importer.Result[] { in.add(new ByteArrayInputStream(pdf("here")), "x.pdf", "src\n1"), in.add(new ByteArrayInputStream(pdf("here")), "x.pdf", "src\n1", false), bare.add(new ByteArrayInputStream(pdf("here")), "x.pdf", "src\n1", true) }) {
+            assertEquals(Importer.NOT_EPUB, r.code);
+            assertFalse(r.good());
+            assertEquals("x.pdf", r.name);
+        }
+        assertEquals("not moved to the front, and no new origin", before, shelf.json().toString());
+        assertEquals(1, asked.size());
+        assertTrue(shelf.bookFile(id).isFile());
+        assertEquals(0, incoming().list().length);
+    }
+
     // ---- everything else goes the way it went
 
     @Test public void aPdfIsOnlyAskedForWhenTheCallerAsks() throws Exception {
