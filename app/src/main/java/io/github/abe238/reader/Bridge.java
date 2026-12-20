@@ -39,6 +39,12 @@ final class Bridge {
         } catch (Throwable t) { MainActivity.log("open", t); app.closeBook(); return ""; }
     }
 
+    /** Opens a PDF and returns at once, with the number for its addresses, /pdf/NUMBER/..., or 0. Then calls onPdf({t, pages}) or onPdf({t, fail}). */
+    @JavascriptInterface public int openPdf(String id) {
+        Shelf.Entry e = Shelf.isId(id) ? MainActivity.shelf.get(id) : null;
+        return e != null && e.pdf ? app.openPdf(id) : 0;
+    }
+
     @JavascriptInterface public void closeBook() { app.closeBook(); }
 
     /** Looks through the whole book in the background, then calls onFound(token, results, parts that could not be read). */

@@ -107,6 +107,8 @@ public final class MainActivity extends Activity {
     private boolean ready;
     private Book book;
     private volatile String bookId = "";
+    private volatile PdfBook pdf;  // Instead of book, when a PDF is open.
+    private static final AtomicInteger opened = new AtomicInteger();  // One count for all screens, so that a new page never takes an old answer for its own.
     private volatile int searchToken;
     private List<Uri> asked;  // file: addresses that wait for permission.
     private boolean askedOpen;
@@ -125,10 +127,12 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("reader", MODE_PRIVATE);
         if (chrome(this) < OLDEST_WEBVIEW) { tooOld(); return; }
+        if (live != null) live.closePdf();  // Two screens for a moment must not share the process that draws.
         live = this;
         if (shelf == null) {
             shelf = new Shelf(getFilesDir());
-            importer = new Importer(shelf, new Pictures(), new File(getFilesDir(), "incoming"));
+            Context app = getApplicationContext();
+            importer = new Importer(shelf, new Pictures(), f -> PdfBook.look(PdfBook.pages(app, f, true)), new File(getFilesDir(), "incoming"));
             online = Platform.online(getApplicationContext(), new Net(), new Incoming());
             worker.execute(() -> { if (shelf.recover()) tell("onLibrary", ""); });
         }
@@ -512,7 +516,7 @@ public final class MainActivity extends Activity {
                     if (file || u != null && "content".equals(u.getScheme())) in = app.getContentResolver().openInputStream(u);
                 } catch (Exception | Error x) { log("no access", x); }
                 if (in == null) { bad(bad, name, why); continue; }
-                Importer.Result r = importer.add(in, name, "");
+                Importer.Result r = importer.add(in, name, "", true);
                 if (r.good()) { ok.put(r.id); tell("onLibrary", ""); } else bad(bad, r.name, r.code);
             }
             say(ok, bad, open && all.size() == 1);
@@ -564,6 +568,7 @@ public final class MainActivity extends Activity {
 
     synchronized Book openBook(String id) throws IOException {
         reading(true);
+        closePdf();
         if (book != null) book.close();
         book = null;
         bookId = "";
@@ -577,7 +582,28 @@ public final class MainActivity extends Activity {
         bookId = "";
         try { if (book != null) book.close(); } catch (IOException ignored) { }
         book = null;
+        closePdf();
         reading(false);
+    }
+
+    private synchronized void closePdf() {
+        if (pdf != null) pdf.close();
+        pdf = null;
+    }
+
+    /** Returns the number that stands for this PDF in the addresses of its pages. The page hears through onPdf when it is open, or why it is not. */
+    synchronized int openPdf(String id) {
+        closeBook();
+        reading(true);
+        PdfBook p = pdf = new PdfBook(opened.incrementAndGet(), PdfBook.pages(this, shelf.pdfFile(id), false));
+        p.open((code, count, b, none) -> {
+            synchronized (this) {
+                if (pdf != p) return;
+                if (code != PdfPages.OK) closeBook();
+            }
+            tell("onPdf", "{\"t\":" + p.key + (code == PdfPages.OK ? ",\"pages\":" + count : ",\"fail\":\"" + PdfBook.why(code) + "\"") + "}");
+        });
+        return p.key;
     }
 
     /** While a book is open nothing may connect. True also stops every call. */
@@ -685,6 +711,7 @@ public final class MainActivity extends Activity {
             try {
                 if (HOST.equals(r.getUrl().getHost()) && path != null) {
                     if (path.equals("/app/index.html")) return reply("text/html", "UTF-8", front(), RULES);
+                    if (path.startsWith("/pdf/")) return pdf(PdfBook.answer(pdf, path));
                     if (path.equals("/backup")) return backup(String.valueOf(r.getUrl().getQuery()));
                     if (path.startsWith("/app/") && !path.contains("..")) return reply(type(path), "UTF-8", getAssets().open(path.substring(5)), RULES);
                     if (path.matches("/cover/[0-9a-f]{16}")) return reply("image/jpeg", null, new FileInputStream(shelf.coverFile(path.substring(7))), RULES);
@@ -692,6 +719,12 @@ public final class MainActivity extends Activity {
                 }
             } catch (Exception x) { log("missing " + path, null); }
             return answer(404, "Not Found", "text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]), RULES);
+        }
+
+        private WebResourceResponse pdf(PdfBook.Reply r) throws IOException {
+            if (r.status != 200) return answer(r.status, "No Page", "text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]), RULES);
+            if (r.json != null) return reply("application/json", "UTF-8", new ByteArrayInputStream(r.json.getBytes("UTF-8")), RULES);
+            return reply("application/octet-stream", null, new ByteArrayInputStream(r.rgba), RULES);
         }
 
         private WebResourceResponse backup(String key) {
