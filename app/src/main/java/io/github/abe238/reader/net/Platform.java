@@ -49,17 +49,21 @@ public final class Platform {
                 new File(context.getFilesDir(), "aloud"), Clips.MAX, System::currentTimeMillis, context.getPackageName(), signer(context));
             online.obey(c);
             return c;
-        } catch (GeneralSecurityException | IOException | PackageManager.NameNotFoundException e) {
+        } catch (GeneralSecurityException | IOException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    /** The SHA-1 of the certificate this very app file is signed with, as Google wants it. Someone who builds the app has another one. */
+    /** The SHA-1 of the certificate this very app file is signed with, as Google wants it. Someone who builds the app has another one. Empty when Android does not tell: the app has to start all the same. */
     @SuppressWarnings("deprecation") @SuppressLint("PackageManagerGetSignatures")  // Read for our own app, and only to name it.
-    private static String signer(Context context) throws PackageManager.NameNotFoundException, GeneralSecurityException {
+    private static String signer(Context context) {
         PackageManager p = context.getPackageManager();
-        Signature[] all = Build.VERSION.SDK_INT >= 28 ? Pie.signers(p, context.getPackageName()) : p.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES).signatures;
-        return Sources.hex(MessageDigest.getInstance("SHA-1").digest(all[0].toByteArray())).toUpperCase(Locale.ROOT);
+        try {
+            Signature[] all = Build.VERSION.SDK_INT >= 28 ? Pie.signers(p, context.getPackageName()) : p.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES).signatures;
+            return Sources.hex(MessageDigest.getInstance("SHA-1").digest(all[0].toByteArray())).toUpperCase(Locale.ROOT);
+        } catch (PackageManager.NameNotFoundException | GeneralSecurityException | RuntimeException e) {
+            return "";
+        }
     }
 
     /** A class of its own, because older Android does not know what is in it. */
