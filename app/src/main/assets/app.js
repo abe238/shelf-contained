@@ -467,7 +467,7 @@
     s.webkitColumnWidth = s.columnWidth = colW + 'px'; s.webkitColumnGap = s.columnGap = W - colW + 'px';
     s.font = set.size + 'px/' + lh + 'px ' + set.font + ', serif';
   }
-  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); allShown = !!Native.exploring(); }
+  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); allShown = !!Native.exploring() || sprawls(); }
   // Only the pages near this one are painted. Chrome sorts all that is painted again at every change, and in a chapter of 190 pages that took an old tablet two seconds for each turn or tap.
   // What is hidden keeps its place, so no text moves and every position can still be asked for. A chapter that is one single block is painted whole, as before.
   // The chapter is hidden in one go (#view.dim), and only the blocks near the page get a class. One class for each far block made a long chapter open 60 ms later on an old tablet.
@@ -477,11 +477,14 @@
   function gather(box) { // The blocks that hold no other block, in the order of the text.
     [].forEach.call(box.children, function (e) { if (HOLDS.test(e.localName) && !loose(e) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) gather(e); else blocks.push(e); });
   }
+  // A table that is much wider than a page runs over the pages after it, and then the blocks are out of order. Such a chapter is painted whole.
+  function sprawls() { return [].some.call($('c').querySelectorAll('table'), function (t) { return [].some.call(t.getClientRects(), function (q) { return q.width > colW + W; }); }); }
   function dim(on) { $('view').classList[on ? 'add' : 'remove']('dim'); }
   // Before the first layout of a new chapter. With pictures it is hidden later, by near(): while those load there is no page yet, and the person would look at nothing.
   function chapterIn() { blocks = []; lit = []; if (!loose($('c'))) gather($('c')); dim(blocks.length && !Native.exploring() && !$('c').querySelector('img,svg')); }
   // The blocks follow each other through the pages, so the first one is found by halves, and the few after it one by one. SPARE more on both sides are looked at, for a float that stands a little out of line.
   function near() {
+    if (!allShown) allShown = !!Native.exploring(); // It can start in the middle of a chapter.
     if (allShown || !blocks.length) return dim(false);
     var from = $('c').getBoundingClientRect().left, lo = 0, hi = blocks.length, now = [], m, k, r, past = 0;
     function box(i) { var b = blocks[i]; return b.getClientRects().length ? b.getBoundingClientRect() : null; } // Null for one without a place, like a hidden one.
@@ -577,7 +580,8 @@
     var w = texts(), all = [], seen = 0, n, r = document.createRange(), from = 0, to, mid, at, c;
     while ((n = w.nextNode())) all.push(n);
     // The text runs through the pages in order, so halves find the place without asking for all of it. A few before it are looked at too, for text that stands a little out of line.
-    for (to = all.length; from < to;) {
+    // Not with a table: its cells stand side by side, so a later one can start on an earlier page.
+    for (to = $('c').querySelector('table') ? 0 : all.length; from < to;) {
       for (at = mid = (from + to) >> 1, c = null; at < to; at++) { if (!/\S/.test(all[at].data)) continue; r.selectNodeContents(all[at]); if ((c = r.getClientRects()).length) break; c = null; }
       if (!c || pageOf(c[c.length - 1]) >= p) to = mid; else from = at + 1;
     }
