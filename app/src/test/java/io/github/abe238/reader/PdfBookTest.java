@@ -103,6 +103,41 @@ public class PdfBookTest {
         assertEquals(200, get(next));
     }
 
+    @Test public void aPageThatIsBeingDrawnAheadIsNotAskedForAgain() throws Exception {
+        open();
+        fake.slow = true;
+        Future<Integer> ahead = ask("/pdf/7/2/60/80/0/0/60/80/1"), other = ask("/pdf/7/3/60/80/0/0/60/80/1");
+        Future<Integer> now = web.submit(() -> status("/pdf/7/2/60/80/0/0/60/80/0"));
+        assertEquals("whoever waits for another page goes", 409, get(other));
+        assertEquals(2, fake.held.size());
+        assertFalse(ahead.isDone() || now.isDone());
+        fake.held.get(0).got(PdfPages.OK, 600, 800, new byte[60 * 80 * 4]);
+        assertEquals(200, get(ahead));
+        assertEquals(200, get(now));
+    }
+
+    @Test public void onlyThePageThatIsBeingDrawnIsWaitedFor() throws Exception {
+        open();
+        fake.slow = true;
+        Future<Integer> hangs = ask("/pdf/7/1/60/80/0/0/60/80/0"), ahead = ask("/pdf/7/2/60/80/0/0/60/80/1");
+        Future<Integer> now = ask("/pdf/7/2/60/80/0/0/60/80/0");  // Asked again, because only that ends the hanging one.
+        assertEquals(409, get(hangs));
+        assertEquals(409, get(ahead));
+        ask("/pdf/7/2/60/80/0/0/60/60/0");  // Other numbers are another picture.
+        assertEquals(409, get(now));
+    }
+
+    @Test public void closingFreesAllWhoWaitForOnePage() throws Exception {
+        open();
+        fake.slow = true;
+        Future<Integer> ahead = ask("/pdf/7/2/60/80/0/0/60/80/1"), other = ask("/pdf/7/3/60/80/0/0/60/80/1");
+        Future<Integer> now = web.submit(() -> status("/pdf/7/2/60/80/0/0/60/80/0"));
+        get(other);
+        book.close();
+        assertEquals(409, get(ahead));
+        assertEquals(409, get(now));
+    }
+
     @Test public void aWrongAreaTakesNobodysPlace() throws Exception {
         open();
         fake.slow = true;

@@ -4,6 +4,8 @@ import android.content.Context;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -35,12 +37,12 @@ final class PdfBook {
 
     /** A question that somebody waits for. The first answer counts. */
     private static final class Question implements PdfPages.Answer {
-        final boolean draws;
+        final int[] draws;  // The numbers of the picture, without AHEAD, or null when it is no picture.
         private final CountDownLatch done = new CountDownLatch(1);
         int code = PdfPages.SLOW, a, b;
         byte[] rgba;
 
-        Question(boolean draws) { this.draws = draws; }
+        Question(int... draws) { this.draws = draws; }
 
         @Override public synchronized void got(int code, int a, int b, byte[] rgba) {
             if (done.getCount() == 0) return;
@@ -71,7 +73,7 @@ final class PdfBook {
     final int key;  // The T in the addresses.
     long wait = PdfPages.PAGE_MS;
     private final Pages pages;
-    private final List<Question> waiting = new ArrayList<>();
+    private final List<Question> waiting = new ArrayList<>();  // In the order they were asked. One stands here once for each thread that waits for it.
     private boolean closed;
     private volatile int count;
 
@@ -105,15 +107,21 @@ final class PdfBook {
 
     private Reply answer(boolean draws, int[] n) {
         if (n[1] >= count) return new Reply(400, null, null);
-        Question q = new Question(draws);
+        Question q = new Question(draws ? Arrays.copyOf(n, 8) : null);
         synchronized (this) {
             if (closed || n[8] == 1 && waiting.size() >= MOST_WAITING) return new Reply(409, null, null);
+            // The first one waiting is the one being drawn. A page that only waits behind another is asked for again, because that ends the other.
+            boolean drawn = draws && n[8] == 0 && !waiting.isEmpty() && Arrays.equals(waiting.get(0).draws, q.draws);
+            if (drawn) q = waiting.get(0);
             if (!draws) pages.size(n[1], q);
             else {
-                try { pages.draw(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8] == 1, q); }
+                if (!drawn) try { pages.draw(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8] == 1, q); }
                 catch (IllegalArgumentException area) { return new Reply(400, null, null); }  // Not on the page, or more than the screen has.
                 // PdfPages lets a page that it is drawing go on for a moment. Whoever waits for it need not.
-                if (n[8] == 0) for (Question old : waiting) if (old.draws) old.got(PdfPages.STALE, 0, 0, null);
+                if (n[8] == 0) for (Iterator<Question> i = waiting.iterator(); i.hasNext(); ) {
+                    Question old = i.next();
+                    if (old.draws != null && old != q) { i.remove(); old.got(PdfPages.STALE, 0, 0, null); }
+                }
             }
             waiting.add(q);
         }
@@ -145,7 +153,7 @@ final class PdfBook {
     /** Opens a new PDF, draws the top of its first page for the cover, and closes it. A page that cannot be drawn is no reason to refuse the book. */
     static Importer.Info look(Pages p) {
         try {
-            Question open = new Question(false), size = new Question(false), draw = new Question(true);
+            Question open = new Question(), size = new Question(), draw = new Question();
             p.open(open);
             int code = open.await(2 * PdfPages.OPEN_MS);  // It may be tried twice.
             if (code != PdfPages.OK) return new Importer.Info(why(code), 0, 0, 0, null);
