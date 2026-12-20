@@ -11,6 +11,7 @@ import android.speech.tts.Voice;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,15 +26,21 @@ import java.util.Set;
  * Every method may be called from any thread. The work itself runs on the main thread, in order.
  */
 abstract class SpeechEngine implements Speaker.Engine {
+    static final long LOOK_MS = 3000;
+    private static final long START_MS = 90_000;  // Real devices took up to 13 seconds.
+
     final Context context;
     final Speaker.Events events;
     final Handler main = new Handler(Looper.getMainLooper());
+    final Watch watch = new Watch();
+    private final Runnable look = this::look;
     volatile boolean closed;
 
     // Main thread only from here on.
     TextToSpeech tts;
     private final SoundGuard guard;
     private String voice;  // The name of the voice that was chosen.
+    private Runnable late;  // Waits for an engine that never finishes starting.
 
     SpeechEngine(Context context, Speaker.Events events) {
         this.context = context.getApplicationContext();
@@ -65,6 +72,8 @@ abstract class SpeechEngine implements Speaker.Engine {
                 done.result("no_engine", "", 0);
                 return;
             }
+            late = () -> { if (!closed) done.result("engine", "", 0); };
+            main.postDelayed(late, START_MS);
             try { tts = new TextToSpeech(context, status -> onMain(() -> ready(status, lang, done))); }
             catch (RuntimeException x) { done.result("no_engine", "", 0); }
         });
@@ -72,6 +81,7 @@ abstract class SpeechEngine implements Speaker.Engine {
 
     private void ready(int status, String lang, Speaker.Opened done) {
         if (closed) return;
+        main.removeCallbacks(late);
         if (status != TextToSpeech.SUCCESS) { done.result("no_engine", "", 0); return; }
         try {
             List<Speaker.Voice> list = new ArrayList<>();
@@ -119,18 +129,58 @@ abstract class SpeechEngine implements Speaker.Engine {
         onMain(() -> {
             if (closed || tts == null) return;
             boolean ok = false;
+            watch.gave(id);  // First, because the answer can come before utter() is back.
+            main.removeCallbacks(look);
+            main.postDelayed(look, LOOK_MS);
             try { ok = holds() && utter(id, text) == TextToSpeech.SUCCESS; } catch (RuntimeException x) { MainActivity.log("speech", x); }
-            if (!ok) events.failed(id);
+            if (!ok) failed(id);
         });
+    }
+
+    private void failed(String id) {
+        watch.over(id);
+        events.failed(id);
+    }
+
+    /** Android tells nobody when the speech app dies in the middle of a piece, so somebody has to look. Main thread, every LOOK_MS while a piece is out. */
+    void look() {
+        if (closed || !watch.waiting()) return;
+        boolean speaking = false;
+        try { speaking = tts != null && tts.isSpeaking(); } catch (RuntimeException x) { MainActivity.log("speech", x); }
+        String gone = watch.look(speaking);
+        if (gone != null) events.failed(gone); else main.postDelayed(look, LOOK_MS);
+    }
+
+    /** The pieces tts has and did not report as over, and whether it still works on them. It counts looks, not time, so a device that sleeps proves nothing. */
+    static final class Watch {
+        private static final int SILENT = 2;  // One silent look can fall between two pieces.
+        private static final int STUCK = (int) (15 * 60_000 / LOOK_MS);  // The longest piece at the slowest speed of Android takes a few minutes.
+        private final Set<String> out = new LinkedHashSet<>();
+        private int silent, looks;  // Since the last sign of life.
+
+        synchronized void gave(String id) { out.add(id); began(); }
+        synchronized void over(String id) { out.remove(id); began(); }
+        synchronized void began() { silent = looks = 0; }
+        synchronized boolean waiting() { return !out.isEmpty(); }
+
+        /** The piece that was lost, once, or null while all may be well. */
+        synchronized String look(boolean speaking) {
+            if (out.isEmpty()) return null;
+            silent = speaking ? 0 : silent + 1;
+            if (silent < SILENT && ++looks < STUCK) return null;
+            String first = out.iterator().next();
+            out.clear();
+            return first;
+        }
     }
 
     /** Answers of the engine come on its own thread. */
     final class Progress extends UtteranceProgressListener {
-        @Override public void onStart(String id) { if (!closed) began(id); }
-        @Override public void onDone(String id) { if (!closed) finished(id); }
-        @Override @SuppressWarnings("deprecation") public void onError(String id) { if (!closed) events.failed(id); }
-        @Override public void onError(String id, int code) { if (!closed) events.failed(id); }
-        @Override public void onStop(String id, boolean interrupted) { if (!closed) events.failed(id); }  // Not by us, or closed would be true. Nothing else would tell, and the reading would hang.
+        @Override public void onStart(String id) { if (!closed) { watch.began(); SpeechEngine.this.began(id); } }
+        @Override public void onDone(String id) { if (!closed) { watch.over(id); finished(id); } }
+        @Override @SuppressWarnings("deprecation") public void onError(String id) { if (!closed) failed(id); }
+        @Override public void onError(String id, int code) { if (!closed) failed(id); }
+        @Override public void onStop(String id, boolean interrupted) { if (!closed) failed(id); }  // Not by us, or closed would be true. Nothing else would tell, and the reading would hang.
     }
 
     // ---- end
@@ -142,6 +192,8 @@ abstract class SpeechEngine implements Speaker.Engine {
     }
 
     void release() {
+        main.removeCallbacks(look);
+        if (late != null) main.removeCallbacks(late);
         if (tts != null) {
             try { tts.stop(); } catch (RuntimeException ignored) { }
             try { tts.shutdown(); } catch (RuntimeException ignored) { }

@@ -100,4 +100,72 @@ public class SpeechEngineTest {
         p.onStart("1:3");
         assertEquals("our own stop is no failure", 4, heard.size());
     }
+
+    private static void times(int n, Runnable r) { for (int i = 0; i < n; i++) r.run(); }
+
+    @Test public void anEngineThatDiedMidPieceEndsTheReadingAtTheSecondSilentLook() {
+        SpeechEngine.Watch w = new SpeechEngine.Watch();
+        w.gave("1:0");
+        w.gave("1:1");
+        assertNull(w.look(true));
+        assertNull("one silent look can fall between two pieces", w.look(false));
+        assertEquals("the piece it was at", "1:0", w.look(false));
+        assertFalse("told once", w.waiting());
+        assertNull(w.look(false));
+    }
+
+    @Test public void aSignOfLifeBetweenTwoLooksStartsTheCountAgain() {
+        SpeechEngine.Watch w = new SpeechEngine.Watch();
+        w.gave("1:0");
+        w.look(false);
+        w.gave("1:1");
+        assertNull("a piece was just queued", w.look(false));
+        w.over("1:0");
+        assertNull("a piece just ended", w.look(false));
+        w.began();
+        assertNull("a piece just began", w.look(false));
+        assertNull("it speaks", w.look(true));
+        assertNull(w.look(false));
+        assertEquals("1:1", w.look(false));
+    }
+
+    @Test public void aPauseWithNothingToSayIsNoFault() {
+        SpeechEngine.Watch w = new SpeechEngine.Watch();
+        w.gave("1:0");
+        w.over("1:0");
+        assertFalse(w.waiting());
+        times(1000, () -> assertNull(w.look(false)));
+    }
+
+    @Test public void aSlowPieceMayTakeTenMinutesButNotForever() {
+        SpeechEngine.Watch w = new SpeechEngine.Watch();
+        w.gave("1:0");
+        w.began();
+        times((int) (10 * 60_000 / SpeechEngine.LOOK_MS), () -> assertNull(w.look(true)));
+        String gone = null;
+        for (int i = 0; i < 10 * 60_000 / SpeechEngine.LOOK_MS && gone == null; i++) gone = w.look(true);
+        assertEquals("1:0", gone);
+    }
+
+    @Test public void theWatchHearsWhatTheEngineReports() {
+        Engine e = new Engine();
+        SpeechEngine.Progress p = e.new Progress();
+        e.watch.gave("1:0");
+        e.watch.gave("1:1");
+        p.onStart("1:0");
+        p.onDone("1:0");
+        e.look();
+        e.look();  // No engine is there, so nothing speaks.
+        e.look();
+        assertEquals(Arrays.asList("start 1:0", "done 1:0", "err 1:1"), heard);
+    }
+
+    @Test public void aClosedEngineIsNoLongerWatched() {
+        Engine e = new Engine();
+        e.watch.gave("1:0");
+        e.close();
+        e.look();
+        e.look();
+        assertTrue(heard.isEmpty());
+    }
 }
