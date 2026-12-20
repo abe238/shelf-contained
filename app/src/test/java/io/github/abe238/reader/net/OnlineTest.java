@@ -652,6 +652,45 @@ public class OnlineTest {
         quiet();
     }
 
+    /** However a download is cut, the shelf hears a failed read, the person hears one clear answer, and Try again works. */
+    @Test public void aCutDownloadIsNeverKept() throws Exception {
+        home();
+        String id = add(server.http() + "/opds");
+        final TestServer.Handler normal = server.handler;
+        final String[] answer = new String[1];
+        final long[] stall = new long[1];
+        server.handler = new TestServer.Handler() {
+            @Override public void handle(TestServer.Request q, TestServer.Reply r) throws Exception {
+                if (!q.path.equals("/get/1") || answer[0] == null) { normal.handle(q, r); return; }
+                r.raw(answer[0]);
+                if (stall[0] > 0) Thread.sleep(stall[0]);
+            }
+        };
+        String h = at(browse(id, ""), 1).getJSONArray("files").getJSONObject(0).getString("h");
+        String ok = "HTTP/1.1 200 OK\r\n";
+        String[] cuts = { ok + "Content-Length: 3000\r\n\r\nabc", ok + "Transfer-Encoding: chunked\r\n\r\n5\r\nabcde\r\n9\r\nab",
+            ok + "Transfer-Encoding: chunked\r\n\r\n5\r\nabcde\r\n", ok + "Transfer-Encoding: chunked\r\n\r\n", ok + "Content-Length: 3000\r\n\r\n", ok + "Connection: close\r\n\r\nab" };
+        for (int i = 0; i < cuts.length; i++) {
+            answer[0] = cuts[i];
+            stall[0] = 0;
+            online.get(id, h, "t");
+            if (i == cuts.length - 1) { state("got", "t"); shelf.books.clear(); continue; }  // Nothing says where such a body should end.
+            error("no_answer", "t");
+            assertEquals("cut " + i, 0, shelf.books.size());
+            quiet();
+        }
+        answer[0] = cuts[0];
+        stall[0] = 2500;  // The server keeps the connection open and says nothing more.
+        online.get(id, h, "t");
+        error("no_answer", "t");
+        assertEquals(0, shelf.books.size());
+        quiet();
+        answer[0] = null;  // And the same book comes whole the next time.
+        online.get(id, h, "t");
+        state("got", "t");
+        assertEquals(1, shelf.books.size());
+    }
+
     /** After the last byte there is nothing left to stop, so the shelf and the answer agree. */
     @Test public void aBookThatHasArrivedIsKept() throws Exception {
         home();
