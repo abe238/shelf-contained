@@ -95,7 +95,10 @@ public class PdfService extends Service {
                 Parcel p = Parcel.obtain();
                 try { return in.readStrongBinder().transact(HELLO, p, null, 0); } finally { p.recycle(); }
             }
-            if (BuildConfig.DEBUG && code > DRAW) return hook(code, in, reply);
+            if (BuildConfig.DEBUG && code > DRAW) {  // For the test screen. There is nothing of it in a release.
+                try { return (Boolean) Class.forName("io.github.abe238.reader.PdfHooks").getMethod("run", int.class, Parcel.class, Parcel.class).invoke(null, code, in, reply); }
+                catch (ReflectiveOperationException x) { return false; }
+            }
             if (code < OPEN || code > DRAW) return false;
             watch((code == OPEN ? PdfPages.OPEN_MS : PdfPages.PAGE_MS) + 5000);
             try (FileOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(in.readFileDescriptor())) { answer(code, in, out.getChannel()); }
@@ -197,11 +200,5 @@ public class PdfService extends Service {
             if (i >= w) contrast += Math.abs(p - (seen[0][i - w] >> c & 255));
         }
         return skew = off * 3 > contrast;
-    }
-
-    /** For the test screen. There is nothing of it in a release. */
-    private boolean hook(int code, Parcel in, Parcel reply) {
-        try { return (Boolean) Class.forName("io.github.abe238.reader.PdfHooks").getMethod("run", int.class, Parcel.class, Parcel.class).invoke(null, code, in, reply); }
-        catch (ReflectiveOperationException x) { return false; }
     }
 }
