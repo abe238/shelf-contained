@@ -3,7 +3,7 @@
 ## 1.3.0
 
 - Reads PDF files without a password. Each page is shown the way it was made, and it fits the screen when you open it.
-- Zoom with two fingers, with a double tap in the middle of the page, or with the slider in the reading settings. The zoom stays when you turn the page.
+- Zoom with two fingers or with the slider in the reading settings. The zoom stays when you turn the page. A double tap in the middle shows the whole page again.
 - Night colors, bookmarks, favorites, progress and your place work as in any book. Search, highlights, typefaces, links and read aloud do not work in a PDF.
 - A page that is damaged or takes too long says so, and you can turn past it.
 - The pages are drawn in a separate process that has no access to your files or the network.
