@@ -1,5 +1,13 @@
 # Changes
 
+## 1.2.1
+
+- Turning a page and opening the controls in a book with very long chapters is fast again on old devices. Only the pages near the one you read are drawn.
+- While a book reads aloud, a line at the top says so. Tap it to stop.
+- Play stays in the same place when the Voices button appears.
+- The page turns in the middle of a sentence that runs over to the next page. The moment is an estimate from the speed of the voice.
+- The Voices card says when a voice works already, and how to get back from the voice settings of Android.
+
 ## 1.2.0
 
 - Reads a book aloud with the voice of your device, and turns the pages along. Only voices that the speech engine says work offline are used.

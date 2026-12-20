@@ -50,13 +50,14 @@ const PAGE = 40, CHAPTERS = [
   '   ',
   'Third chapter, reached after a part with no words. It also has two sentences. And a third one follows, to be sure that it is long enough for a second page.'];
 function world(opts = {}) {
-  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false };
+  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false, timers: [], clock: 1000 };
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
+    wait: (ms, f) => { const x = { ms, f }; w.timers.push(x); return () => { w.timers = w.timers.filter(y => y !== x); }; }, time: () => w.clock,
     native: { start: (l, device) => { w.starts.push(l); w.devices.push(!!device); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
     page: {
       now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
-      where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o),
+      where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o), edge: () => (w.page + 1) * PAGE,
       turn: p => { w.turned.push(p); w.page = Math.min(opts.most || 99, p); },
       peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
       open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
@@ -72,6 +73,7 @@ function world(opts = {}) {
   w.ready = () => { w.c.toggle(); w.ev({ ready: true, max: 4000, voice: 'x' }); };
   return w;
 }
+const fire = w => { const x = w.timers.shift(); w.clock += x.ms; x.f(); };
 const ids = w => w.said.map(x => x.id);
 (async () => {
   // Play: the first pieces are handed over at once, and no more than two wait behind the one that is spoken.
@@ -107,6 +109,14 @@ const ids = w => w.said.map(x => x.id);
 
   // The engine is still starting when the person stops.
   w = world(); w.c.toggle(); w.c.toggle(); w.ev({ ready: true, max: 400 }); w.c.event({ s: 1, ready: true, max: 400 }); eq([w.said.length, w.playing], [0, false], 'stop during the start');
+  // A sentence that runs over the end of the page: the page turns in the middle of it, by the clock.
+  w = world(); w.ready(); w.ev({ start: '1:0' }); eq(w.timers.length, 0, 'a sentence that stays on its page'); w.ev({ start: '1:1' }); eq(w.timers.map(x => x.ms), [(PAGE - pieces[1].a) * 65], 'when its letters reach the next page');
+  fire(w); eq([w.turned, w.timers.length, w.playing], [[1], 0, true], 'the page turns while it is spoken'); w.c.laid(); eq(w.page, 1, 'and a new layout does not turn it back');
+  w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, 'It has some sentences in it, and each one is short enough.', 'the next Play starts that sentence again');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); eq(w.timers.length, 0, 'a stop calls the turn off');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.c.left(); eq(w.timers.length, 0, 'so does a page that is turned by hand');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.clock += 58 * 100; w.ev({ start: '1:2' }); w.ev({ start: '1:3' }); assert(w.timers.length === 0 || w.timers[0].ms > 0, 'never in the past');
+  { const long = 'A sentence of sixty letters or so, to see how fast this goes. '; w = world({ texts: [long.repeat(6)] }); w.ready(); w.ev({ start: '1:0' }); const first = w.timers[0].ms; w.clock += 61 * 130; w.ev({ start: '1:1' }); w.clock += 61 * 130; w.page = 3; w.ev({ start: '1:2' }); w.page = 3; w.clock += 61 * 130; w.ev({ start: '1:3' }); const n = (PAGE * (w.page + 1) - 62 * 3) * 65; assert(w.timers[0].ms > n * 1.4, 'a slow voice turns the page later: ' + first + ' ' + w.timers[0].ms + ' ' + n); }
   w = world(); w.refuse = true; w.c.toggle(); eq([w.playing, w.messages.length], [false, 1], 'the engine could not be started');
 
   // Reasons the app gives for refusing: each one has a message of its own, and the button is back.

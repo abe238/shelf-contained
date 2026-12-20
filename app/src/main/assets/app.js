@@ -325,7 +325,7 @@
     places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
-  function closeBook() { save(); leave(); unheard = unread = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { save(); leave(); unheard = unread = false; closeCard(); token++; book = null; busy = false; cache = {}; blocks = []; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -437,9 +437,20 @@
     s.webkitColumnWidth = s.columnWidth = colW + 'px'; s.webkitColumnGap = s.columnGap = W - colW + 'px';
     s.font = set.size + 'px/' + lh + 'px ' + set.font + ', serif';
   }
-  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); }
+  function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); blocks = []; gather($('c')); }
+  // Only the pages near this one are painted. Chrome sorts all that is painted again at every change, and in a chapter of 190 pages that took an old tablet two seconds for each turn or tap.
+  // What is hidden keeps its place, so no text moves and every position can still be asked for. A chapter that is one single block is painted whole, as before.
+  var NEAR = 2, blocks = [], HOLDS = /^(div|section|article|aside|header|footer|blockquote|ul|ol|dl|center|figure)$/, BLOCK = /^(p|div|li|h[1-6]|blockquote|pre|table|dt|dd|figure|figcaption|section|article|aside|header|footer|center|ul|ol|dl|hr)$/;
+  function gather(box) { // The blocks that hold no other block, with the first and the last page of each.
+    var from = $('c').getBoundingClientRect().left;
+    [].forEach.call(box.children, function (e) {
+      if (HOLDS.test(e.localName) && [].some.call(e.children, function (x) { return BLOCK.test(x.localName); })) return gather(e);
+      var r = e.getBoundingClientRect(); blocks.push({ e: e, a: Math.floor((r.left - from + 1) / W), b: Math.floor((r.right - from - 1) / W), far: e.classList.contains('far') });
+    });
+  }
+  function near() { blocks.forEach(function (x) { var far = x.b < page - NEAR || x.a > page + NEAR; if (far !== x.far) x.e.classList.toggle('far', x.far = far); }); }
   function go(p, animate) {
-    page = Math.max(0, Math.min(pages - 1, p));
+    page = Math.max(0, Math.min(pages - 1, p)); near();
     $('c').className = animate ? 'turn' : '';
     $('c').style.transform = 'translate3d(' + -page * W + 'px,0,0)';
     label();
@@ -505,7 +516,7 @@
   function rawIndex(s, o) { for (var i = 0; i < s.length; i++) if (s[i] !== SHY && !o--) return i; return s.length - 1; }
   // First character on the current page, so the place survives a change of size or font.
   // It is kept until the page is turned. Working it out again after each change would creep backward.
-  function offset() { return anchor != null ? anchor : (anchor = locate()); }
+  function offset() { return anchor != null ? anchor : (anchor = locate(page)); }
   function pictures() { return $('c').querySelectorAll('img,svg'); }
   // This page, to find it again in another layout. A page with only a picture has no text of its own, so it goes by the number of the picture.
   function spot() {
@@ -514,17 +525,17 @@
     return { offset: o, pic: k };
   }
   function box(r, n, i) { r.setStart(n, i); r.setEnd(n, i + 1); return r.getClientRects()[0]; }
-  function locate() {
-    if (!page) return 0;
+  function locate(p) { // The first letter of page p.
+    if (!p) return 0;
     var w = texts(), seen = 0, n, r = document.createRange();
     while ((n = w.nextNode())) {
       if (n.length && /\S/.test(n.data)) {
         r.selectNodeContents(n); var q = r.getClientRects();
-        if (q.length && pageOf(q[q.length - 1]) >= page) {
+        if (q.length && pageOf(q[q.length - 1]) >= p) {
           var lo = 0, hi = n.length - 1;
           while (lo < hi) { var m = (lo + hi) >> 1, k = m, b = null; // Spaces at a line break are nowhere, so the next letter answers for them.
             while (k < hi && !(b = box(r, n, k))) k++;
-            if (!b || pageOf(b) >= page) hi = m; else lo = k + 1; }
+            if (!b || pageOf(b) >= p) hi = m; else lo = k + 1; }
           return seen + bareLength(n.data.slice(0, lo));
         }
       }
@@ -645,7 +656,7 @@
   // ---------------------------------------------------------------- touch
   var sx, sy, st;
   $('view').parentNode.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); held = false; clearTimeout(holdTimer);
-    if (busy || picking || !$('sheet').hidden || e.touches.length > 1 || e.target.closest('.chrome,.panel,#pick')) return;
+    if (busy || picking || !$('sheet').hidden || e.touches.length > 1 || e.target.closest('.chrome,.panel,#pick,#wait')) return;
     holdTimer = setTimeout(function () { startPick(sx, sy); }, 450); }, { passive: true });
   $('reader').addEventListener('touchmove', function (e) {
     var x = e.touches[0].clientX, y = e.touches[0].clientY;
@@ -653,7 +664,7 @@
   }, { passive: true });
   $('reader').addEventListener('touchcancel', function () { clearTimeout(holdTimer); if (held && picking) offerPick(sy); });
   $('reader').addEventListener('click', function (e) {
-    if (e.target.closest('.chrome,.panel,#pick')) return;
+    if (e.target.closest('.chrome,.panel,#pick,#wait')) return;
     if (held) { held = false; return; }
     if (picking) return endPick();
     if (!$('sheet').hidden) return chrome(false);
@@ -664,7 +675,7 @@
   $('reader').addEventListener('touchend', function (e) {
     clearTimeout(holdTimer);
     if (held && picking) return offerPick(e.changedTouches[0].clientY);
-    if (picking || e.target.closest('.chrome,.panel,#pick')) return;
+    if (picking || e.target.closest('.chrome,.panel,#pick,#wait')) return;
     var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - st < 900) { chrome(false); turn(dx < 0 ? 1 : -1); }
   });
@@ -800,6 +811,7 @@
     where: function () { return book && !busy && chap >= 0 ? { chap: chap, page: page } : null; },
     pageOf: function (o) { return Math.max(0, Math.min(pages - 1, find({ offset: o }))); },
     turn: function (p) { if (p !== page) step(p); },
+    edge: function () { return page + 1 < pages ? locate(page + 1) : -1; }, // Where the next page starts.
     peek: function (i) { return prepare(i).then(function (r) { if (Math.abs(i - chap) > 1) delete cache[i]; return { root: r.frag, bad: !!r.bad }; }); }, // A chapter without showing it.
     open: function (i) { return show(i, { offset: 0 }, true); },
     began: function () { if (unheard || unread) { unheard = unread = false; save(); } },

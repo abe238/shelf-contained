@@ -94,7 +94,10 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #c{position:absolute;top:0;-webkit-column-fill:auto;column-fill:auto;will-change:transform;text-align:justify;word-wrap:break-word;-webkit-hyphens:manual;hyphens:manual;-webkit-font-feature-settings:"liga","onum";font-feature-settings:"liga","onum";orphans:2;widows:2}
 #c.turn{transition:transform 180ms cubic-bezier(.22,1,.36,1)}
 #foot{position:absolute;left:38px;right:38px;bottom:16px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
-#wait{position:absolute;left:38px;right:38px;top:11px;font-size:13px;line-height:18px;text-align:center;color:var(--mut)}
+#wait{position:absolute;top:0;left:50%;-webkit-transform:translateX(-50%);transform:translateX(-50%);max-width:100%;height:40px;padding:0 16px;display:flex;align-items:center;font-size:13px;color:var(--mut)}
+#wait svg{width:16px;height:16px;flex:none;margin-right:7px}
+#wait span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.far{visibility:hidden}
 #c p{text-indent:1.4em}
 #c h1+p,#c h2+p,#c h3+p,#c h4+p,#c hr+p,#c p:first-child{text-indent:0}
 #c h1,#c h2,#c h3,#c h4,#c h5,#c h6{font-weight:600;text-align:left;text-indent:0;line-height:1.2;-webkit-column-break-after:avoid;-webkit-column-break-inside:avoid}
@@ -122,7 +125,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .chrome{position:absolute;left:0;right:0;background:var(--panel)}
 #top{top:0;padding-left:10px}
 #name{flex:1;font-weight:600;font-size:16px;margin:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:359px){#voices:not([hidden])~button{padding:12px 8px}}
+@media (max-width:359px){#top button{padding:12px 8px}}
 #mark.on svg{fill:var(--acc);stroke:var(--acc)}
 #sheet{bottom:0;padding:16px 26px 22px;max-height:calc(100% - 60px);overflow-y:auto}
 .line{display:flex;align-items:center;min-height:48px}

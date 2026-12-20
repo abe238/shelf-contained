@@ -104,13 +104,15 @@ var Speak = (function () {
     other: 'The Google voice cannot go on.'
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
   // env = { native: { start(lang, device) -> session, say(session, id, text), stop() }, lang(), read({root}) -> { text, breaks, gaps },
-  //         page: { now(), where(), pageOf(offset), turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), stopped(), keep(), hide() },
+  //         wait(ms, f) -> function that calls it off, time(),
+  //         page: { now(), where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), stopped(), keep(), hide() },
   //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
   // The page says left() at the start of every move of the person, and left(true) when the person marks text, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
   function controller(env) {
-    var s = null, last = null, told = ''; // told: why the Google voice failed the last time, so the same reason is not explained at every Play. last: where the last piece started, so the next Play goes on there, unless the person went anywhere in between.
-    function end() { if (s) { s = null; env.ui.playing(false); } }
+    var s = null, last = null, told = '', pace = 65, off = null; // told: why the Google voice failed the last time, so the same reason is not explained at every Play. last: where the last piece started, so the next Play goes on there, unless the person went anywhere in between.
+    function still() { if (off) off(); off = null; }
+    function end() { still(); if (s) { s = null; env.ui.playing(false); } }
     function stopHere() { if (s) env.native.stop(); end(); }
     function play() {
       var now = env.page.now(); if (!now) return;
@@ -121,6 +123,7 @@ var Speak = (function () {
     }
     function calm(f) { if (env.page.where()) f(); else s.later = f; } // While a typeface loads there is no page to turn, so it waits for laid().
     function load(now, from, at) { // at: cut from exactly this letter.
+      still(); s.since = 0;
       s.seq++; s.chap = now.chap; s.book = now.id; s.chapters = now.n; s.heard = -1; s.next = 0; s.pieces = []; s.from = from; s.spot = -1;
       s.read = env.read(now); s.more = now.bad ? function () { return null; } : cursor(s.read, at >= 0 ? at : wordStart(s.read, from), s.max);
       pump(); if (!s.pieces.length) advance();
@@ -150,11 +153,11 @@ var Speak = (function () {
     function begin() {
       var now = env.page.now(); if (!now || now.chap !== s.chap) return stopHere();
       if (s.again >= 0) return load(now, s.from, s.again);
-      load(now, last && last.id === now.id && last.chap === now.chap && env.page.pageOf(last.a) === now.page ? last.a : now.from);
+      load(now, last && last.id === now.id && last.chap === now.chap && (env.page.pageOf(last.a) === now.page || last.edge >= 0 && env.page.pageOf(last.edge) === now.page) ? last.a : now.from);
     }
     // The Google voice is over. A piece is heard whole or not at all, so the voice of the device starts at the first letter of the one that failed.
     function fall(e) {
-      var k = piece(e.id); if (e.id && k < 0) return stopHere();
+      var k = piece(e.id); still(); if (e.id && k < 0) return stopHere();
       s.why = GOOGLE[e.fallback] || GOOGLE.other; s.again = k < 0 ? -1 : s.pieces[k].a; s.ready = s.google = false; s.waiting = true; s.later = null;
       env.ui.playing(true, true); s.n = env.native.start(s.lang, true); if (!s.n) return end(); // The app has left the screen.
       if (told !== e.fallback) { told = e.fallback; env.ui.say(s.why + GOES_ON, 'google'); }
@@ -162,13 +165,21 @@ var Speak = (function () {
     function left(stay) { stopHere(); if (!stay) last = null; }
     function piece(id) { var m = /^(\d+):(\d+)$/.exec(id || ''); return m && +m[1] === s.seq && s.pieces[+m[2]] ? +m[2] : -1; }
     function follow(o) { var cur = env.page.where(), p; if (cur && (p = env.page.pageOf(o)) !== cur.page) env.page.turn(p); }
+    // A sentence can run over the end of the page. Android says when a sentence starts, and before version 8 nothing more, so the turn in the middle of one goes by the clock:
+    // pace is the time for one letter, measured on the sentences before. It is a good guess and no more, and the start of the next sentence puts the page right.
+    function ahead(k, t) {
+      still(); var p = s.pieces[k], cur = env.page.where(); if (!cur || env.page.pageOf(p.b - 1) <= cur.page) return;
+      var edge = env.page.edge(), mine = s; if (edge <= p.a || edge >= p.b) return;
+      off = env.wait(Math.max(0, t + (edge - p.a) * pace - env.time()), function () { off = null; if (s !== mine || s.heard !== k) return; last.edge = s.spot = edge; follow(edge); ahead(k, t); });
+    }
     function started(k) {
+      var t = env.time(), b = s.pieces[s.heard], n = b ? b.b - b.a : 0; if (s.since && k === s.heard + 1 && n >= 40) pace = Math.max(20, Math.min(300, pace * 0.6 + (t - s.since) / n * 0.4)); s.since = t;
       s.spoke = true; if (s.waiting) { s.waiting = false; env.ui.playing(true, false, s.why && s.why + GOES_ON); }
       if (s.google) told = '';
       s.heard = k; last = { id: s.book, chap: s.chap, a: s.spot = Math.max(s.pieces[k].a, s.from) }; // A word that began on the page before does not turn back to it.
-      follow(s.spot); env.page.began(); env.ui.awake(s.google); pump();
+      follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google); pump();
     }
-    function over() { follow(s.spot = s.pieces[s.heard].b - 1); env.page.keep(); advance(); } // The last letter may stand pages after the start of the piece.
+    function over() { still(); follow(s.spot = s.pieces[s.heard].b - 1); env.page.keep(); advance(); } // The last letter may stand pages after the start of the piece.
     function event(e) {
       if (!s || !e || e.s !== s.n) return; // Of an earlier reading.
       if (e.ready) { if (s.ready) return; s.ready = true; s.google = /-wavenet-/i.test(e.voice || ''); s.max = Math.min(PIECE, e.max || PIECE); return calm(begin); }
@@ -190,16 +201,16 @@ var Speak = (function () {
 
   // ---------------------------------------------------------------- the page
   if (typeof window !== 'undefined' && window.Shelf && Shelf.read) {
-    var $ = Shelf.$, btn = $('listen'), icon = btn.firstElementChild.firstElementChild, langNow = '', state = '', card = null;
+    var $ = Shelf.$, btn = $('listen'), icon = btn.firstElementChild.firstElementChild, langNow = '', state = '', card = null, works = false; // works: a voice has spoken since the app started.
     var TIP = 'Robot voice? Get a better one, free and offline: 1. Install SherpaTTS from F-Droid. 2. Open it once so it can grab a voice. 3. Tap Choose voice below, then pick SherpaTTS.';
     var OFF = 'Reading aloud is off.';
     // The Voices card: what Play is doing, then the way to a better voice. Android 10 is the oldest that SherpaTTS runs on.
     function voices(text) {
-      var tip = Native.voiceTip(), b = [{ label: 'Choose voice', main: true, go: function () { if (!Native.chooseVoice()) Shelf.card({ text: 'This device has no settings for voices that the app can open.' }); } }];
+      var tip = Native.voiceTip(), b = [{ label: 'Choose voice', main: !works, go: function () { if (!Native.chooseVoice()) Shelf.card({ text: 'This device has no settings for voices that the app can open.' }); } }];
       if (tip) b.push({ label: 'F-Droid', go: function () { if (!Native.link('sherpa')) Shelf.card({ text: 'This device has no browser to open the website.' }); } });
       b.push({ label: 'Google Cloud voice', go: function () { google(); return true; } });
-      var full = function (t) { return 'Voices\n' + t + (tip ? '\n\n' + TIP : ''); };
-      card = Shelf.card({ text: full(text), stack: true, buttons: b.concat({ label: 'Close' }) }); card.now = function (t) { card.say(full(t)); };
+      var full = function (t) { return 'Voices\n' + t + (works ? '\n\nA voice works on this device already. You do not have to choose one.' : '') + (tip ? '\n\n' + TIP : '') + '\n\nChoose voice opens the settings of Android. The Back button of your device brings you here again.'; };
+      card = Shelf.card({ text: full(text), stack: true, buttons: b.concat({ label: 'Close', main: works }) }); card.now = function (t) { card.say(full(t)); };
     }
     // The card of the Google voice. Its buttons only open windows of Android, and what is decided there comes back as onGoogle(). The package name and the SHA-1 show before there is a key, because the key is made with them.
     var mine = null;
@@ -213,21 +224,23 @@ var Speak = (function () {
         '\n\nTo make a key for this app only, give Google these two:\nPackage name: ' + g.app + '\nSHA-1: ' + (g.cert || 'Android does not tell.') });
     }
     window.onGoogle = function () { if (mine && mine.open()) google(); };
+    function pill(t) { $('wait').lastElementChild.textContent = t; $('wait').hidden = !t; } // At the top of the page while it reads, so one tap stops it and the bars can stay away.
     var c = controller({
+      wait: function (ms, f) { var t = setTimeout(f, ms); return function () { clearTimeout(t); }; }, time: function () { return Date.now(); },
       native: { start: function (l, device) { langNow = l; return Native.speakStart(l, device); }, say: function (n, id, t) { Native.speakSay(n, id, t); }, stop: function () { Native.speakStop(); } },
       page: Shelf.read, read: function (x) { return read(x.root); }, lang: function () { return langNow; },
       ui: {
         playing: function (on, waiting, why) {
           icon.setAttribute('d', on ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z'); btn.setAttribute('aria-label', on ? 'Stop reading aloud' : 'Read aloud'); btn.setAttribute('aria-pressed', on);
           state = waiting ? 'Getting the voice ready\u2026' : on ? 'Reading aloud.' + (why ? ' ' + why : '') : OFF;
-          $('wait').textContent = waiting ? state : ''; $('wait').hidden = !waiting; Shelf.speak(waiting ? state : '');
+          pill(on ? waiting ? state : 'Reading aloud' : ''); Shelf.speak(waiting ? state : '');
           $('voices').hidden = false; if (card && card.open()) card.now(state); // From the first Play on.
         },
         say: function (t, code) { if (/^no_|^network/.test(code)) voices(t); else Shelf.card({ text: t }); },
-        awake: function (cloud) { if (cloud) { $('wait').textContent = 'Google voice, ' + count(Native.googleUsed()) + ' characters used this month'; $('wait').hidden = false; } Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
+        awake: function (cloud) { works = true; if (cloud) pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });
-    btn.onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid;
+    btn.onclick = $('wait').onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid;
   }
   return { cursor: cursor, wordStart: wordStart, read: read, controller: controller, say: say };
 })();

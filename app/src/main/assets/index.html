@@ -35,14 +35,14 @@
 </main>
 <main id="reader" hidden>
   <button id="show">Show the controls</button>
-  <p id="wait" hidden></p>
+  <button id="wait" aria-label="Stop reading aloud" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span></span></button>
   <div id="view"><div id="c" lang="en"></div></div>
   <footer id="foot"><span id="left"></span><span id="pct"></span></footer>
   <header id="top" class="bar chrome" hidden>
     <button id="home" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <span id="name"></span>
-    <button id="listen" aria-label="Read aloud" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
     <button id="voices" aria-label="Voices" hidden><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11"/></svg></button>
+    <button id="listen" aria-label="Read aloud" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button>
     <button id="seekword" aria-label="Search in this book"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg></button>
     <button id="contents" aria-label="Contents, bookmarks and highlights"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
     <button id="mark" aria-label="Bookmark this page"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
