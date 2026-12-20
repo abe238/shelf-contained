@@ -263,6 +263,18 @@ tools/sample.sh                             # builds the sample book again
 <tr><td>Not restored</td><td>"The backup could not be restored. Nothing was changed."</td></tr>
 </table></div>
 
+<h2 id="aloud">Read aloud: two voices, one seam</h2>
+<p>For readers, the guide is <a href="read-aloud.md">read-aloud.md</a>. For the code:</p>
+<ul>
+<li><code>Speaker.Engine</code> is the seam. The voice of the device is one engine, and <code>CloudVoice</code> is another. The page does not know which one speaks.</li>
+<li>The cloud voice is off until a person turns it on, accepts a warning and gives a Google key of their own. When it fails, for any reason, the voice of the device goes on from the same piece, and the page says why once.</li>
+<li>It is the one exception to decisions 1 and 9 below: it connects while a book is open. It still goes through <code>net/Fetcher</code>, to <code>texttospeech.googleapis.com</code> only, without redirects, and Offline stops it.</li>
+<li>The key lies encrypted under a Keystore key. It is never given back to the page, logged, put in an address or saved in a backup.</li>
+<li>Characters are counted on the device before a request is sent, per month in Pacific time and per kind of voice. A failed request counts too. A paid request is never tried again by itself.</li>
+<li>Clips are kept in <code>files/aloud/&lt;book id&gt;/</code>, named by a hash of the voice and the text, 500 MB in all. They go with the book.</li>
+<li>No test and no debug build makes a sound, and no test uses a real key.</li>
+</ul>
+
 <h2 id="decisions">Architecture decisions for a new coding agent</h2>
 <p>Read this before you change anything. Each line is a rule of the project.</p>
 <ol>

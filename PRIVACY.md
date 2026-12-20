@@ -1,6 +1,6 @@
 # Privacy
 
-Shelf Contained has no app account, no ads and no analytics. Your library and reading activity stay on your device.
+Shelf Contained has no app account, no ads and no analytics. Your library and reading activity stay on your device. One thing can change that, and only you can turn it on: the Google Cloud voice sends the text of a book to Google while it reads. See [Reading aloud](#reading-aloud).
 
 This page says exactly when the app connects, to whom, and what it sends.
 

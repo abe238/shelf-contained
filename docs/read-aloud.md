@@ -93,7 +93,7 @@ Google asks you to link a billing account to a new project. Text-to-Speech needs
 A key is a long password that spends your money. So this one gets to do a single job, for a single app.
 
 1. Open [Credentials](https://console.cloud.google.com/apis/credentials). Click **Create credentials**, then **API key**.
-2. Under **API restrictions**, choose **Cloud Text-to-Speech API** and nothing else.
+2. Under **API restrictions**, choose **Restrict key** if it asks, then **Cloud Text-to-Speech API** and nothing else.
 3. Under **Application restrictions**, choose **Android apps**. Click **Add** and fill in:
    - Package name: `io.github.abe238.reader`
    - SHA-1 certificate fingerprint: **[TBD: the SHA-1 of the release certificate goes here before this page is published]**
