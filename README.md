@@ -14,7 +14,7 @@ Your old tablet wants a job. Give it one.</p>
 
 <p align="center">
 <img alt="Android 6.0+" src="https://img.shields.io/badge/Android-6.0%2B-0f6b62">
-<img alt="EPUB" src="https://img.shields.io/badge/reads-EPUB-d9ac78">
+<img alt="EPUB and MOBI" src="https://img.shields.io/badge/reads-EPUB%20%C2%B7%20MOBI-d9ac78">
 <img alt="No account, ads or analytics" src="https://img.shields.io/badge/account%20%C2%B7%20ads%20%C2%B7%20analytics-none-1d2322">
 <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-566361">
 </p>
@@ -23,7 +23,7 @@ Your old tablet wants a job. Give it one.</p>
 
 I found an old TV remote in a box. Turned out it was an Android tablet. Now it's my favorite e-reader.
 
-Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUBs, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
+Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUB and MOBI files, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
 
 No account. No ads. No feed trying to eat your evening. Just you and the book.
 
@@ -75,27 +75,29 @@ Comfortable in a terminal? See [Build from the command line](#build).
 
 ## What it reads
 
-**EPUB today. MOBI (DRM-free) coming in version 1.1.**
+**EPUB and MOBI (DRM-free).**
 
 | Format | Works |
 | --- | --- |
 | EPUB without copy protection | Yes |
-| EPUB with copy protection | No |
 | PDF | No |
-| MOBI without copy protection | Coming in version 1.1 |
-| AZW and other formats | No |
+| MOBI, PRC, AZW and AZW3 without copy protection | Yes, from version 1.1 |
+| Any book with copy protection (DRM) | No |
+| KFX and other formats | No |
+
+A Kindle-type book is turned into an EPUB once, on your device, when you add it. Fonts inside it are left out. Keep the original file if you want it: the app keeps only the converted book.
 
 ## Adding a book
 
-- On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB files.
+- On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB or MOBI files.
 - Use **Share** from another app, or **Open with** from a file manager.
-- Share the link of an EPUB from your browser: hold the link, tap **Share link**, and pick Shelf Contained. The app asks, downloads the book and opens it. This also helps on old Android versions, where the browser refuses many sites because it does not know their certificates.
+- Share the link of an EPUB or MOBI file from your browser: hold the link, tap **Share link**, and pick Shelf Contained. The app asks, downloads the book and opens it. This also helps on old Android versions, where the browser refuses many sites because it does not know their certificates.
 - A book you already have is not added twice. It moves to the front when the shelf is sorted by **Recent**.
 - If the shelf is empty, **Try a sample book** adds a short EPUB that comes with the app.
 
 ## Book servers
 
-Keep the whole collection on a computer or NAS at home, and load only what fits. Open **Book servers**, tap **Add a book server**, and type its address, for example `http://192.168.1.20:8083/opds`. It works with Calibre-Web and other servers that speak OPDS 1.2.
+Keep the whole collection on a computer or NAS at home, and load only what fits. Open **Book servers**, tap **Add a book server**, and type its address, for example `http://192.168.1.20:8083/opds`. It works with Calibre-Web and other servers that speak OPDS 1.2. From a server, the app downloads EPUB files only.
 
 Which addresses work, and how logins are kept: [docs/BOOK-SERVERS.md](docs/BOOK-SERVERS.md).
 

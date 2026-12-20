@@ -61,7 +61,7 @@ df22b143aca49fd68fa43b1dcf997eade4e0d7f6e8e290b72f1fa94e1b91027c
 
 "This device's Android System WebView is too old": the app draws its pages with a part of Android that is updated separately. Open the Play Store, search for **Android System WebView**, and update it. On Android 7, 8 and 9 it can be **Chrome** that needs the update. Version 60 or newer is enough.
 
-"App not installed": free some space and try again. If it still fails, an app with the same name and another signature may be there, for example one that you built yourself. The two cannot replace each other, so that one has to go first. **Removing it deletes every book in it, and a backup does not hold the books.** Before you remove it, save a backup and make sure that you have the EPUB file of each book somewhere else, or can download it again.
+"App not installed": free some space and try again. If it still fails, an app with the same name and another signature may be there, for example one that you built yourself. The two cannot replace each other, so that one has to go first. **Removing it deletes every book in it, and a backup does not hold the books.** Before you remove it, save a backup and make sure that you have the file of each book somewhere else, or can download it again.
 
 ## Build it yourself
 

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0
+
+- Reads MOBI, PRC, AZW and AZW3 books without copy protection. The app turns each one into an EPUB on your device, once, when you add it.
+- Says clearly when a Kindle-type book is copy-protected. Such a book still cannot be opened. KFX books cannot be opened either.
+- Book servers and the Project Gutenberg search still offer EPUB files only.
+
 ## 1.0.0
 
 The first release.
