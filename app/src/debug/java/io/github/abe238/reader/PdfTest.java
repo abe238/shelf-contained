@@ -6,8 +6,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.os.Binder;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -25,6 +28,7 @@ import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -34,13 +38,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.CRC32;
 
 /**
  * Checks the PDF part on a real device. tools/pdf-test.sh starts it and reads the result from the log.
  * Extras: run = names of tests with commas between them, or "all". file = a PDF for "web", else one is made.
  */
 public final class PdfTest extends Activity {
-    private static final String TAG = "PdfTest", ALL = "isolated,codes,turns,hang,nested,watchdog,die,idle,two,stale,close,sizes,picture,boxes,shifts,night,web";
+    private static final String TAG = "PdfTest", ALL = "isolated,codes,again,refused,turns,ceiling,hang,late,nested,hog,evil,stuck,watchdog,die,idle,two,stale,close,order,sizes,picture,boxes,shifts,night,web";
     private File dir;
     private int bad, width, height;
     private WebView web;
@@ -53,6 +59,7 @@ public final class PdfTest extends Activity {
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
         width = m.widthPixels;
         height = m.heightPixels;
+        say("begin " + getIntent().getStringExtra("id"));
         String run = getIntent().getStringExtra("run");
         web = new WebView(this);
         setContentView(web);
@@ -63,6 +70,8 @@ public final class PdfTest extends Activity {
                 catch (Throwable x) { bad++; Log.e(TAG, "FAILED " + name, x.getCause() == null ? x : x.getCause()); }
                 say("end " + name + " " + (SystemClock.uptimeMillis() - t) + " ms");
             }
+            SystemClock.sleep(200);
+            check("every answer came once, on the main thread", faults.isEmpty(), faults);
             say("DONE " + bad + " failed");
         }, "test").start();
     }
@@ -72,14 +81,20 @@ public final class PdfTest extends Activity {
 
     // ---- PdfPages, but waiting for each answer
 
-    private static final class Got { int code = -1, a, b, w, h; byte[] rgba; long ms; final CountDownLatch done = new CountDownLatch(1);
+    private static final List<String> faults = Collections.synchronizedList(new ArrayList<>());  // Answers that came twice, or not on the main thread.
+
+    private static final class Got { int code = -1, a, b, w, h; byte[] rgba; long ms; final AtomicInteger times = new AtomicInteger(); final CountDownLatch done = new CountDownLatch(1);
         @Override public String toString() { return "code " + code + " " + a + "x" + b + " " + ms + " ms"; } }
     private interface Ask { void of(PdfPages.Answer a); }
 
     private static Got start(Ask q) {
         Got g = new Got();
         long t = SystemClock.uptimeMillis();
-        q.of((code, a, b, rgba) -> { g.code = code; g.a = a; g.b = b; g.rgba = rgba; g.ms = SystemClock.uptimeMillis() - t; g.done.countDown(); });
+        q.of((code, a, b, rgba) -> {
+            if (Looper.myLooper() != Looper.getMainLooper()) faults.add("not on the main thread");
+            if (g.times.incrementAndGet() > 1) { faults.add("answered again: " + code); return; }
+            g.code = code; g.a = a; g.b = b; g.rgba = rgba; g.ms = SystemClock.uptimeMillis() - t; g.done.countDown();
+        });
         return g;
     }
     private static Got end(Got g) throws Exception { if (!g.done.await(100, TimeUnit.SECONDS)) throw new Exception("no answer"); return g; }
@@ -188,6 +203,160 @@ public final class PdfTest extends Activity {
         p.close();
     }
 
+    /** A second PDF in the same process shows its own pages, also when the first one was not closed. */
+    void again() throws Exception {
+        File other = new File(dir, "other.pdf");
+        PdfFiles.numbered(other, 50, 1000);
+        PdfPages a = new PdfPages(this, numbered(40), false), b = new PdfPages(this, other, false);
+        open(a);
+        int first = number(shown(a, 0));
+        open(b);
+        Got g = shown(b, 0);
+        check("the page of the second PDF", first == 0 && number(g) == 1000 && a.link().pid == b.link().pid, first + " and " + number(g));
+        a.close();
+        b.close();
+    }
+
+    /** A file that did not open is not tried again and again. The page makes a new PdfPages for that. */
+    void refused() throws Exception {
+        File f = new File(dir, "x.pdf");
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write("%PDF-1.4\nnothing".getBytes()); }
+        PdfPages p = new PdfPages(this, f, false);
+        Got g = open(p);
+        PdfFiles.numbered(f, 5, 0);
+        List<Got> all = new ArrayList<>();
+        for (int i = 0; i < 20; i++) all.add(start(a -> p.size(1, a)));
+        int same = 0;
+        for (Got x : all) if (end(x).code == g.code) same++;
+        check("damaged stays damaged", g.code == PdfPages.DAMAGED && same == 20 && all.get(19).ms < 100, same + " of 20, the last after " + all.get(19).ms + " ms");
+        p.close();
+        PdfPages q = new PdfPages(this, f, false);
+        check("a new one looks again", number(shown(q, 1)) == 1, "");
+        q.close();
+        PdfPages none = new PdfPages(this, new File(dir, "none.pdf"), false);
+        check("no file", open(none).code == PdfPages.DIED, "");
+        none.close();
+    }
+
+    private static long heap() { Runtime r = Runtime.getRuntime(); r.gc(); System.runFinalization(); r.gc(); return (r.totalMemory() - r.freeMemory()) >> 10; }
+
+    /** While the main thread is busy, pictures must not pile up on their way to it. Closing lets go of them, and no answer comes. */
+    void ceiling() throws Exception {
+        PdfPages p = new PdfPages(this, numbered(40), false);
+        open(p);
+        CountDownLatch go = new CountDownLatch(1);
+        new Handler(Looper.getMainLooper()).post(() -> { try { go.await(20, TimeUnit.SECONDS); } catch (InterruptedException x) { } p.close(); });
+        SystemClock.sleep(200);
+        long before = heap();
+        int one = width * height / 256;
+        List<Got> all = new ArrayList<>();
+        for (int i = 0; i < 8; i++) all.add(start(p, i, width, height, true));
+        SystemClock.sleep(2000);
+        long full = heap() - before;
+        check("pictures that wait", full >= one / 2 && full <= one * 5 / 2, full + " KB for 8 of " + one);
+        go.countDown();
+        SystemClock.sleep(700);
+        int came = 0;
+        for (Got g : all) came += g.times.get();
+        long after = heap() - before;
+        check("closed on the main thread, it lets go", came == 0 && after < one / 2, came + " answers, " + after + " KB");
+    }
+
+    /** The owner may close while it holds a lock that the answer wants. So close() must not wait for an answer that is being given. */
+    void order() throws Exception {
+        Object lock = new Object();
+        CountDownLatch in = new CountDownLatch(1), out = new CountDownLatch(1);
+        PdfPages p = new PdfPages(this, numbered(40), false);
+        p.open((code, a, b, none) -> { in.countDown(); synchronized (lock) { out.countDown(); } });
+        long t;
+        synchronized (lock) {
+            in.await(20, TimeUnit.SECONDS);
+            t = SystemClock.uptimeMillis();
+            p.close();
+            t = SystemClock.uptimeMillis() - t;
+        }
+        check("close while an answer waits for us", t < 500 && out.await(3, TimeUnit.SECONDS), t + " ms");
+    }
+
+    /** A page nobody wants any more loses its process. The new page comes at once, and the old one is not tried again. */
+    void late() throws Exception {
+        PdfPages p = new PdfPages(this, hanging(), false);
+        open(p);
+        Got old = start(p, 1, 600, 800, false);
+        SystemClock.sleep(300);
+        Got next = start(p, 2, 600, 800, false);
+        hook(p, PdfHooks.DIE, 0);
+        end(old);
+        end(next);
+        check("a dead old page", old.code == PdfPages.STALE && number(next) == 2 && next.ms < 1000, old + " | " + next);
+        p.close();
+    }
+
+    /** With no memory left in it, the process cannot draw. A fresh one can. */
+    void hog() throws Exception {
+        PdfPages p = new PdfPages(this, numbered(40), false);
+        open(p);
+        int pid = p.link().pid;
+        hook(p, PdfHooks.HOG, 0);
+        Got g = end(start(p, 3, width, height, false));
+        check("no memory left", number(g) == 3 && p.link().pid != pid, g);
+        p.close();
+    }
+
+    /** In place of the service, one that was taken over. It gets the pipe like the real one. */
+    private static final class Evil extends Binder {
+        static final String[] WAYS = { "a code nobody knows", "a page of -1 points", "a page too large", "half a head", "half a picture", "more than the picture", "nothing", "a byte now and then" };
+        private final int way;
+        Evil(int way) { this.way = way; }
+        @Override protected boolean onTransact(int code, Parcel in, Parcel reply, int flags) {
+            ParcelFileDescriptor to = in.readFileDescriptor();
+            new Thread(() -> {
+                try (FileOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(to)) {
+                    ByteBuffer b = ByteBuffer.allocate(12 + 600 * 800 * 4 + 5000000);
+                    b.putInt(way == 0 ? 77 : 0).putInt(way == 1 ? -1 : 600).putInt(way == 2 ? Integer.MAX_VALUE : 800);
+                    if (way == 6) SystemClock.sleep(8000);
+                    else if (way == 7) for (int i = 0; i < 400; i++) { out.write(b.array(), i, 1); SystemClock.sleep(20); }
+                    else out.write(b.array(), 0, way == 3 ? 5 : way == 4 ? 900000 : way == 5 ? b.capacity() : 12 + 600 * 800 * 4);
+                } catch (Exception closed) { }
+            }).start();
+            return true;
+        }
+    }
+    void evil() throws Exception {
+        for (int way = 0; way < Evil.WAYS.length; way++) {
+            PdfPages p = new PdfPages(this, numbered(40), false);
+            open(p);
+            p.link().to = new Evil(way);
+            Got g = start(p, 3, 600, 800, way > 5);
+            if (way > 5) SystemClock.sleep(100);
+            Got next = start(p, 4, 600, 800, way > 5 ? false : true);
+            end(g);
+            end(next);
+            boolean ok = way < 3 ? g.code == PdfPages.DAMAGED && g.rgba == null : way < 5 ? number(g) == 3 && number(next) == 4 : way == 5 ? g.code == PdfPages.OK && g.rgba.length == 600 * 800 * 4 : g.code == PdfPages.STALE && number(next) == 4 && next.ms < 3000;
+            check("from a bad service: " + Evil.WAYS[way], ok, g + " | " + next);
+            p.close();
+        }
+    }
+
+    /** A service that does not listen when it is told to end. Only Android can end it then. */
+    void stuck() throws Exception {
+        PdfPages p = new PdfPages(this, numbered(40), false);
+        open(p);
+        int pid = p.link().pid;
+        CountDownLatch gone = watch(p);
+        hook(p, PdfHooks.STUCK, 0);
+        p.close();
+        long t = SystemClock.uptimeMillis();
+        PdfPages q = new PdfPages(this, numbered(40), false);
+        Got g = shown(q, 3);
+        check("the next PDF comes from another process", number(g) == 3 && q.link().pid != pid, g + ", " + q.link().pid + " after " + pid);
+        check("one that will not end is ended", gone.await(40, TimeUnit.SECONDS), SystemClock.uptimeMillis() - t + " ms");
+        q.close();
+    }
+
+    /** The script counts the processes that draw while this waits. From in here they cannot be seen on newer Android. */
+    private static void count(int n) { say("count " + n); SystemClock.sleep(5000); }
+
     void turns() throws Exception {
         PdfPages p = new PdfPages(this, numbered(400), false);
         open(p);
@@ -247,7 +416,7 @@ public final class PdfTest extends Activity {
         PdfPages p = new PdfPages(this, f, false);
         open(p);
         Got g = shown(p, 1);
-        say("10^12 forms: " + g);
+        check("10^12 forms", g.code == PdfPages.DIED || g.code == PdfPages.SLOW, g);
         check("the page after it", number(shown(p, 2)) == 2, "");
         p.close();
     }
@@ -308,6 +477,7 @@ public final class PdfTest extends Activity {
         check("killed each time, it gives up", h.code == PdfPages.DIED && pids.size() == 3, h + ", processes " + pids);
         SystemClock.sleep(2500);  // Android starts a dead service again after a second, if somebody is still bound.
         check("and nothing starts again", p.link() == null, "");
+        count(0);
         check("another page", number(shown(p, 2)) == 2, "");
         p.close();
     }
@@ -317,10 +487,12 @@ public final class PdfTest extends Activity {
         open(p);
         int pid = p.link().pid;
         CountDownLatch gone = watch(p);
+        count(1);
         hook(p, PdfHooks.DIE, 0);
         gone.await(3, TimeUnit.SECONDS);
         SystemClock.sleep(2500);
         check("killed while idle, nothing starts by itself", p.link() == null, "");
+        count(0);
         Got g = shown(p, 7);
         check("and the next page comes", number(g) == 7 && p.link().pid != pid, g);
         p.close();
@@ -390,6 +562,17 @@ public final class PdfTest extends Activity {
         check("a full screen", true, width + "x" + height);
         try { p.draw(0, 99999, 99999, 0, 0, width + 1, height, false, (c, a, b, d) -> { }); check("more than the screen", false, ""); }
         catch (IllegalArgumentException x) { check("more than the screen", true, "refused"); }
+        for (int[] n : new int[][] { { Integer.MIN_VALUE, 800, 1, 0 }, { 600, Integer.MIN_VALUE, 0, 1 }, { 0, 0, 0, 0 }, { 600, 800, Integer.MAX_VALUE, 0 } })
+            try { p.draw(0, n[0], n[1], n[2], n[3], 10, 10, false, (c, a, b, d) -> { }); check("numbers without sense", false, n[0] + " " + n[1]); }
+            catch (IllegalArgumentException x) { check("numbers without sense", true, "refused"); }
+        g = end(start(a -> p.draw(6, 600, 800, 10, 10, 100, 100, false, a)));
+        check("a part of a page without a width", g.code == PdfPages.DAMAGED, g);
+        // The same tall page upside down: the dark corner is at the right end of the top.
+        int upside = PdfFiles.SIZES.length + 1;
+        g = end(start(a -> p.draw(upside, width, width * 100, 0, 0, width, height, false, a)));
+        check("the top of a tall page that is turned", g.code == 0 && (g.rgba[(width / 4 * width + width * 3 / 4) * 4] & 255) < 80 && (g.rgba[(width / 4 * width + width / 4) * 4] & 255) > 200, g);
+        g = end(start(a -> p.draw(upside, width, width * 100, 0, width * 99 - height, width, height, false, a)));
+        check("the rest of it is empty", g.code == 0 && (g.rgba[(width / 4 * width + width * 3 / 4) * 4] & 255) > 200, g);
         check("the page after them", number(shown(p, PdfFiles.SIZES.length)) == PdfFiles.SIZES.length, "");
         p.close();
     }
@@ -419,6 +602,11 @@ public final class PdfTest extends Activity {
             int w = s.a > s.b ? 780 : 520, h = s.a > s.b ? 520 : 780;
             Got all = end(start(p, i, w, h, false)), part = end(start(a -> p.draw(page, w, h, 130, 90, 300, 250, false, a)));
             double same = differs(all.rgba, w, part.rgba, 300, 250, 130, 90), other = differs(all.rgba, w, part.rgba, 300, 250, 136, 90);
+            int wide = s.a * 2, high = s.b * 2;
+            if (wide <= width && high <= height) {  // The same at twice the size.
+                Got big = end(start(p, i, wide, high, false)), cut = end(start(a -> p.draw(page, wide, high, 330, 290, 300, 250, false, a)));
+                same = Math.max(same, differs(big.rgba, wide, cut.rgba, 300, 250, 330, 290));
+            }
             check("part of " + PdfFiles.BOXES[i], same < 6 && other > 10, s.a + "x" + s.b + " off by " + (int) same + ", by " + (int) other + " when moved 6 pixels, " + part.ms + " ms");
         }
         p.close();
@@ -437,12 +625,12 @@ public final class PdfTest extends Activity {
         open(p);
         int n = PdfFiles.SHIFTS.length * 3, wrong = 0;
         StringBuilder seen = new StringBuilder();
-        for (int i = 0; i < n * 2; i++) {
+        for (int i = 0; i < n * 4; i++) {
             int page = i;
             Got all = end(start(p, i, 595, 789, false)), part = end(start(a -> p.draw(page, 595, 789, 70, 110, 400, 400, false, a)));
             double least = 999;
             int off = 0;
-            if (i >= n) {  // On a smooth picture a place cannot be told, only a color.
+            if (i >= n * 3) {  // On a smooth picture a place cannot be told, only a color.
                 if (differs(all.rgba, 595, part.rgba, 400, 400, 70, 110) > 2) wrong++;
                 continue;
             }
@@ -450,7 +638,7 @@ public final class PdfTest extends Activity {
                 double d = differs(all.rgba, 595, part.rgba, 400, 400, 70 + x, 110 + y);
                 if (d < least) { least = d; off = Math.max(Math.abs(x), Math.abs(y)); }
             }
-            if (off > 1) wrong++;
+            if (off > (i < n ? 1 : 2)) wrong++;  // Text must be in its place. On lines alone a cut of 3 points is at the limit of what can be told.
             seen.append(off).append(' ');
         }
         check("pages cut by 0 to 20 points", wrong == 0, "moved by " + seen + "pixels");
@@ -462,7 +650,7 @@ public final class PdfTest extends Activity {
         String name = getIntent().getStringExtra("file");
         PdfPages p = new PdfPages(this, name == null ? numbered(40) : new File(dir, name), false);
         Got o = open(p);
-        for (int i = 2; i < Math.min(o.a, 8); i++) {
+        for (int i = 2; i < Math.min(o.a, getIntent().getIntExtra("turns", 8)); i++) {
             int page = i;
             Got g = shown(p, i);
             if (g.code != 0) { say("zoom page " + i + ": " + g); continue; }
@@ -471,7 +659,10 @@ public final class PdfTest extends Activity {
                 int x = k * 40;
                 part[k] = end(start(a -> p.draw(page, g.w * 2, g.h * 2, x, x, g.w, g.h, false, a)));
             }
-            say("zoom page " + i + ": whole " + g.ms + ", twice " + part[0].ms + ", moved " + part[1].ms + ", " + part[2].ms + " ms");
+            CRC32 c = new CRC32();  // The pixels of an older version can be compared with this.
+            c.update(g.rgba);
+            for (Got x : part) c.update(x.rgba);
+            say("zoom page " + i + ": whole " + g.ms + ", twice " + part[0].ms + ", moved " + part[1].ms + ", " + part[2].ms + " ms, pixels " + Long.toHexString(c.getValue()));
         }
         p.close();
     }
@@ -492,6 +683,7 @@ public final class PdfTest extends Activity {
     private final Map<String, Got> drawn = Collections.synchronizedMap(new HashMap<>());
     private volatile CountDownLatch step;
     private volatile String value;
+    private volatile int missed;
 
     @SuppressLint("SetJavaScriptEnabled")
     void web() throws Exception {
@@ -509,14 +701,16 @@ public final class PdfTest extends Activity {
         });
         check("web page", step.await(30, TimeUnit.SECONDS), web(this, "navigator.userAgent"));
         step = new CountDownLatch(1);
-        js("measure(" + turns + ",function(){Native.up()})");
-        check("turns in the web page", step.await(300, TimeUnit.SECONDS), "");
+        missed = -1;
+        js("measure(" + turns + ",function(bad){Native.measured(bad)})");
+        check("turns in the web page", step.await(300, TimeUnit.SECONDS) && missed == 0, missed + " pages missing");
         for (boolean night : new boolean[] { false, true }) {
             step = new CountDownLatch(1);
             js("night=" + night + ";show(0,function(){Native.up()})");
             step.await(20, TimeUnit.SECONDS);
             js("dress(ready[0])");
-            say("screen " + (night ? "night" : "day") + " ink " + web(this, "pixel(Math.round(" + width + "*.1),Math.round(" + width + "*.0667))") + " paper " + web(this, "pixel(2,2)"));
+            String ink = web(this, "pixel(Math.round(" + width + "*.1),Math.round(" + width + "*.0667))"), paper = web(this, "pixel(2,2)"), black = "\"0,0,0,255\"", white = "\"255,255,255,255\"";
+            check("screen " + (night ? "night" : "day"), name != null || ink.equals(night ? white : black) && paper.equals(night ? black : white), "ink " + ink + " paper " + paper);
             SystemClock.sleep(getIntent().getIntExtra("look", 0));  // The script takes a picture of the screen now.
         }
         // It stays open for a hand to try. Leaving the screen ends it.
@@ -536,6 +730,7 @@ public final class PdfTest extends Activity {
 
     final class Page {
         @JavascriptInterface public void log(String s) { say(s); }
+        @JavascriptInterface public void measured(int bad) { missed = bad; step.countDown(); }
         @JavascriptInterface public void up() { step.countDown(); }
         @JavascriptInterface public void turned(int n) throws Exception {
             if (n % 25 != 0 || pages.link() == null) return;

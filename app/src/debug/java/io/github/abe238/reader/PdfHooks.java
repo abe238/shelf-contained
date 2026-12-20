@@ -12,11 +12,18 @@ import java.net.Socket;
 
 /** What the test screen can do inside the process that draws. */
 public final class PdfHooks {
-    static final int SLEEP = 101, DIE = 102, STATS = 103, PROBE = 104;
+    static final int SLEEP = 101, DIE = 102, STATS = 103, PROBE = 104, HOG = 105, STUCK = 106;
+    private static java.util.List<byte[]> hog;
 
     public static boolean run(int code, Parcel in, Parcel reply) {
         if (code == SLEEP) SystemClock.sleep(in.readInt());  // Sent without waiting for a reply, it holds up the next question.
-        else if (code == DIE) {
+        else if (code == STUCK) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> SystemClock.sleep(600000));  // From now on it cannot be told to end.
+        else if (code == HOG) {  // All of the Java memory but half a megabyte.
+            hog = new java.util.ArrayList<>();
+            byte[] rest = new byte[1 << 19];
+            for (int n = 1 << 20; n >= 1 << 14; n >>= 1) try { for (;;) hog.add(new byte[n]); } catch (OutOfMemoryError full) { }
+            rest[0] = 1;
+        } else if (code == DIE) {
             int ms = in.readInt();
             new Thread(() -> { SystemClock.sleep(ms); Process.killProcess(Process.myPid()); }).start();
         } else if (code == STATS) {
