@@ -298,6 +298,8 @@
 
   // ---------------------------------------------------------------- opening a book
   var book = null, meta, chap = -1, page = 0, pages = 1, W, tallAt, H, colW, total, before, cache = {}, token = 0, busy = false, chars = 0, anchor = null, broken = false;
+  // The place of the open book. It is one of the places as soon as there is room for it, and that of a PDF when a page was shown (seen).
+  var here = null, seen = false, told = false; // told: that there is no room for it.
   var pdf = false; // A PDF is open. pdf.js shows it, and here it is a book with one part of one page for each of its pages.
 
   // Right after the start hyphen.js may still be loading. A chapter gets its hyphens once, when it is drawn, so a book waits for it.
@@ -320,11 +322,11 @@
     var t0 = performance.now(), data;
     try { data = JSON.parse(Native.open(b.id)); } catch (e) { card({ text: 'That book could not be opened.' }); return; }
     enter(b, data);
-    var p = remember(b); controls();
+    var p = remember(b); controls(); if (!keepPlace()) noRoom();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
   function enter(b, data) {
-    book = b; meta = data; cache = {}; chap = -1;
+    book = b; here = null; told = false; meta = data; cache = {}; chap = -1;
     before = [0]; data.spine.forEach(function (s, i) { before.push(before[i] + s.n); }); total = before[data.spine.length];
     data.index = Object.create(null); data.spine.forEach(function (s, i) { if (!(s.p in data.index)) data.index[s.p] = i; });
     $('about').hidden = $('library').hidden = true; $('reader').hidden = false; $('c').lang = /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(data.lang || '') ? data.lang : 'en'; $('name').textContent = b.title;
@@ -333,18 +335,27 @@
   }
   function remember(b) { // Its place, or the start. From now on it counts as opened.
     var p = places[b.id] || { s: 0, o: 0 };
-    if (!places[b.id]) { // When there is no room for one more book, the place that was not used for the longest time goes, but never one with bookmarks or highlights.
-      var ids = Object.keys(places); if (ids.length >= Backup.BOOKS) { var old = ids.filter(function (k) { return !(places[k].marks || []).length && !(places[k].hl || []).length; }).sort(function (x, y) { return places[x].n - places[y].n; })[0]; if (old) delete places[old]; }
-    }
-    places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; return p;
+    here = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; return p;
   }
+  function keepPlace() { // False when there is no room for one more book.
+    if (!places[book.id] && Object.keys(places).length >= Backup.BOOKS) return false;
+    places[book.id] = here; return true;
+  }
+  // No place goes by itself. The one that was not used for the longest time goes when the person says so, but never one with bookmarks or highlights.
+  function noRoom() {
+    var old = Object.keys(places).filter(function (k) { return !(places[k].marks || []).length && !(places[k].hl || []).length; }).sort(function (x, y) { return places[x].n - places[y].n; })[0];
+    card({ text: 'This app keeps your place in ' + Backup.BOOKS + ' books, and that is the most. Your place, bookmarks and highlights in this book are not kept.' + (old ? ' You can make room, and the app forgets your place in the book you have not opened for the longest time.' : ''),
+      buttons: old ? [{ label: 'Make room', main: true, go: function () { delete places[old]; if (book && keepPlace()) save(); } }, { label: 'Not now' }] : undefined });
+  }
+  // For a bookmark or a highlight. A PDF that has not shown a page yet has nothing to mark.
+  function kept() { if (places[book.id]) return true; if (!pdf || seen) noRoom(); return false; }
   function pdfPages(n) { // The first page is 0%, the last is 100%, and one alone is 100%.
     before = []; total = Math.max(1, n - 1); for (var i = 0; i < n; i++) { meta.spine.push({ n: 0 }); before.push(n > 1 ? i : 1); }
     busy = false; var p = remember(book); controls(); show(Math.min(p.s, n - 1), {});
   }
   function pdfFailed(code) { var b = book; closeBook(); card({ text: '\u201c' + b.title + '\u201d' + why(code, true) }); }
-  function pdfBroken(on) { if (on !== broken) { broken = on; save(); } } // A page that cannot be shown must not finish the book.
-  function closeBook() { save(); leave(); unheard = unread = false; if (pdf) Pdf.close(); pdf = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function pdfShown() { if (seen) return; seen = true; settle(); if (!keepPlace() && !told) { told = true; noRoom(); } saveSoon(); } // Until then the last page that was shown is the place, so one that hangs or is damaged does not finish the book.
+  function closeBook() { save(); leave(); unheard = unread = false; if (pdf) Pdf.close(); pdf = false; closeCard(); token++; book = here = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -483,7 +494,7 @@
   function faces(f) { return Promise.all(['', 'italic ', 'bold '].map(function (k) { return document.fonts.load(k + '19px ' + f).catch(function () { console.log('font failed ' + k + f); }); })); }
   // ours: read aloud goes on to the next chapter by itself. Then the place is kept back until the first words of the chapter are spoken.
   function show(i, at, ours) {
-    if (pdf && meta.spine[i]) { chap = i; page = 0; pages = 1; anchor = null; broken = false; label(); Pdf.show(i, at.last); saveSoon(); return Promise.resolve(); }
+    if (pdf && meta.spine[i]) { chap = i; page = 0; pages = 1; anchor = null; seen = false; label(); Pdf.show(i, at.last); return Promise.resolve(); }
     save(); // The last page turns may still wait to be saved.
     if (!ours) leave();
     if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
@@ -570,9 +581,12 @@
   var saveTimer, unheard = false, unread = false, given = false;
   window.save = function () {
     clearTimeout(saveTimer); if (!book || busy || unheard || chap < 0) return;
-    var p = places[book.id], at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
-    p.done = !unread && !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
+    if (!pdf) settle(); if (places[book.id] === here) put('places', places);
   };
+  function settle() {
+    var p = here, at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
+    p.done = !unread && !broken && chap === meta.spine.length - 1 && page === pages - 1;
+  }
   function step(p) { anchor = null; go(p, true); saveSoon(); }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   // The person goes somewhere, or marks something here (stay). Called before anything moves or loads, so reading aloud ends at once. A chapter that nobody heard stays unheard, so the save of a closing book does not keep it.
@@ -602,7 +616,7 @@
     });
   }
   function unwrap(sel) { [].forEach.call($('c').querySelectorAll(sel), function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); }); }
-  function paintHighlights() { unwrap('mark.hl'); places[book.id].hl.forEach(function (h, i) { if (h.s === chap) wrap(h.a, h.b, 'hl', i); }); }
+  function paintHighlights() { unwrap('mark.hl'); here.hl.forEach(function (h, i) { if (h.s === chap) wrap(h.a, h.b, 'hl', i); }); }
   function fold(s) { return s.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"'); }
   function paintHit(h) {
     // The same squeezed text the search used, with a map back to real positions.
@@ -634,7 +648,7 @@
   function endPick() { unwrap('mark.sel'); picking = null; $('pick').hidden = true; }
   $('pickno').onclick = endPick;
   $('pickyes').onclick = function () {
-    var p = picking, hl = places[book.id].hl; endPick(); if (p.s !== chap) return; // The numbers are of the chapter it was made in.
+    var p = picking, hl = here.hl; endPick(); if (p.s !== chap || !kept()) return; // The numbers are of the chapter it was made in.
     if (p.old != null) hl.splice(p.old, 1);
     else {
       // Overlapping highlights join into one.
@@ -680,7 +694,7 @@
     if (picking) return endPick();
     if (!$('sheet').hidden) return chrome(false);
     var a = e.target.closest('a[data-h]'); if (a && follow(a.getAttribute('data-h'))) return;
-    var h = e.target.closest('mark.hl'); if (h && !busy) { leave(true); var o = places[book.id].hl[+h.getAttribute('data-i')]; picking = { s: chap, old: +h.getAttribute('data-i'), a: o.a, b: o.b }; return offerPick(e.clientY); }
+    var h = e.target.closest('mark.hl'); if (h && !busy) { leave(true); var o = here.hl[+h.getAttribute('data-i')]; picking = { s: chap, old: +h.getAttribute('data-i'), a: o.a, b: o.b }; return offerPick(e.clientY); }
     var x = e.clientX / W; if (x < 0.28) turn(-1); else if (x > 0.72) turn(1); else chrome(true);
   });
   $('reader').addEventListener('touchend', function (e) {
@@ -753,25 +767,25 @@
   // A bookmark is matched by its place in the text or by its picture, because page counts change.
   function onPage(m) { return find({ offset: m.o, pic: m.k }) === page; }
   function markAt() {
-    var m = book ? places[book.id].marks || [] : [], first = -1;
+    var m = here ? here.marks : [], first = -1;
     for (var i = 0; i < m.length; i++) if (m[i].s === chap && onPage(m[i])) { if (m[i].o === anchor) return i; if (first < 0) first = i; }
     return first;
   }
   $('mark').onclick = function () {
-    if (busy) return;
-    var m = places[book.id].marks, i = markAt(), at = spot(), o = at.offset;
+    if (busy || !kept()) return;
+    var m = here.marks, i = markAt(), at = spot(), o = at.offset;
     if (i < 0 && m.length >= Backup.MARKS) { card({ text: 'This book has ' + Backup.MARKS + ' bookmarks, and that is the most. Remove one first.' }); return; }
     if (i >= 0) m.splice(i, 1); else m.push({ s: chap, o: o, k: at.pic, p: progress(), t: Backup.cut(plainText().substr(o, 70).replace(/\s+/g, ' ').trim() || chapterName(), 200) });
     m.sort(function (a, b) { return a.p - b.p; }); put('places', places); label();
   };
   $('contents').onclick = function () {
     if (pdf && busy) return; // It is still opening.
-    var f = document.createDocumentFragment(), marks = places[book.id].marks, here = chapterName(), on;
+    var f = document.createDocumentFragment(), marks = here.marks, name = chapterName(), on;
     function row(t, side, depth, fn) { var b = el('button'); b.appendChild(el('span', '', t)); if (side) b.appendChild(el('em', '', side)); b.style.paddingLeft = Math.min(depth, 3) * 18 + 'px'; b.onclick = function () { $('toc').hidden = true; chrome(false); fn(); }; f.appendChild(b); return b; }
-    var hl = places[book.id].hl;
+    var hl = here.hl;
     if (hl.length) { f.appendChild(el('h2', '', 'Highlights')); hl.forEach(function (h, i) { row(h.t.length > 140 ? h.t.slice(0, 140) + '\u2026' : h.t, Math.floor(h.p * 100) + '%', 0, function () { show(h.s, { hl: i }); }); }); if (!marks.length) f.appendChild(el('h2', '', 'Chapters')); }
     if (marks.length) { f.appendChild(el('h2', '', 'Bookmarks')); marks.forEach(function (m) { row(m.t, Math.floor(m.p * 100) + '%', 0, function () { show(m.s, { offset: m.o, pic: m.k }); }); }); if (!pdf) f.appendChild(el('h2', '', 'Chapters')); }
-    meta.toc.forEach(function (t) { var i = meta.index[t.p]; if (i == null) return; var b = row(t.t, '', t.d, function () { show(i, t.f ? { id: plainId(t.f) } : { offset: 0 }); }); if (!on && t.t === here) { on = b; b.className = 'on'; } });
+    meta.toc.forEach(function (t) { var i = meta.index[t.p]; if (i == null) return; var b = row(t.t, '', t.d, function () { show(i, t.f ? { id: plainId(t.f) } : { offset: 0 }); }); if (!on && t.t === name) { on = b; b.className = 'on'; } });
     if (!f.childNodes.length) f.appendChild(el('h2', '', pdf ? 'No bookmarks yet. Tap the ribbon at the top to mark a page.' : 'This book has no contents list.'));
     $('list').textContent = ''; $('list').appendChild(f); $('toc').hidden = false; $('closetoc').focus(); if (on) on.scrollIntoView();
   };
@@ -814,7 +828,7 @@
   }
 
   // What online.js and pdf.js build with. onTablet(b) finds the copy here of a book from elsewhere.
-  window.Shelf = { $: $, el: el, get: get, put: put, tile: tile, cover: cover, status: status, card: card, closeCard: closeCard, awake: awake, speak: speak, licenses: licenses, openBook: openBook, drawLibrary: drawLibrary, show: show, chrome: chrome, pdfPages: pdfPages, pdfFailed: pdfFailed, pdfBroken: pdfBroken,
+  window.Shelf = { $: $, el: el, get: get, put: put, tile: tile, cover: cover, status: status, card: card, closeCard: closeCard, awake: awake, speak: speak, licenses: licenses, openBook: openBook, drawLibrary: drawLibrary, show: show, chrome: chrome, pdfPages: pdfPages, pdfFailed: pdfFailed, pdfShown: pdfShown,
     books: function () { return books; }, onTablet: sameBook, picking: function () { return hearting; }, tab: function () { return shelf; } };
 
   // What speak.js reads aloud with. Positions are character positions of the chapter text, the same as in places[].

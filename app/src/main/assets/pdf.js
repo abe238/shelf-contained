@@ -60,12 +60,16 @@
   function free(p) { p.c.width = p.c.height = 0; }
   function tidy() { Object.keys(pics).forEach(function (k) { if (keep.indexOf(k) >= 0) return; if (pics[k] !== shown) free(pics[k]); delete pics[k]; }); }
 
+  function want(g) { // Keeps the picture g of this page, if there can be one, and those of the next turns. All others go.
+    keep = g ? [g.path] : []; [1, -1].forEach(function (d) { var v = after(view, d); if (v && sizes[v.page]) keep.push(lay(v).path); }); tidy();
+  }
+
   // ---------------------------------------------------------------- showing
   // The paper is as large as the page, and the picture lies on it where it belongs, also while it is one of another size.
   // Both are laid out in whole pixels of the screen and then made smaller together. Parts of a CSS pixel would be rounded, and the letters would blur.
   function hold(g) { $('paper').style.transform = 'translate3d(' + g.left / dpr + 'px,' + g.top / dpr + 'px,0) scale(' + g.wide / laid.wide / dpr + ')'; }
   function place() {
-    var s = $('paper').style; s.width = laid.wide + 'px'; s.height = laid.high + 'px'; hold(laid); $('paper').hidden = false;
+    var s = $('paper').style; s.width = laid.wide + 'px'; s.height = laid.high + 'px'; hold(hand ? lay(view) : laid); $('paper').hidden = false;
     if (!shown) return; var g = shown.g, k = laid.wide / g.wide, c = shown.c.style; c.left = g.x * k + 'px'; c.top = g.y * k + 'px'; c.transform = k === 1 ? '' : 'scale(' + k + ')';
   }
   function put(p) {
@@ -82,12 +86,12 @@
     slow = setTimeout(function () { if (!shown) say('Drawing this page\u2026'); }, 800);
     size(page, my, TRIES).then(function () {
       if (my !== run) return;
-      laid = lay(view); knob(); keep = [laid.path]; [1, -1].forEach(function (d) { var v = after(view, d); if (v && sizes[v.page]) keep.push(lay(v).path); }); tidy(); place();
-      return picture(laid, 0, my).then(function (p) { if (my !== run) return; clearTimeout(slow); say(''); put(p); S.pdfBroken(false); });
+      laid = lay(view); knob(); want(laid); place();
+      return picture(laid, 0, my).then(function (p) { if (my !== run) return; clearTimeout(slow); say(''); put(p); S.pdfShown(); });
     }).catch(function (e) {
       if (my !== run) return;
       if (typeof e !== 'number') console.log('pdf failed ' + e);
-      clearTimeout(slow); failed = true; S.pdfBroken(!shown);
+      clearTimeout(slow); failed = true; want(sizes[page] ? lay(view) : null);
       say('Page ' + (page + 1) + (e === 422 ? ' is damaged and cannot be shown.' : e === 504 ? ' took too long to draw.' : ' could not be drawn this time.') + ' You can turn the page to carry on.', true);
     }).then(function () { return ahead(1, my); }).then(function () { return ahead(-1, my); });
   }
@@ -132,15 +136,15 @@
   };
   $('seek').addEventListener('input', function () { if (!count) return; var n = 'Page ' + (+this.value + 1) + ' of ' + count; $('where').textContent = n; this.setAttribute('aria-valuetext', n); });
 
-  // The slider for the text size, 15 to 27, sets the zoom here: from the start view to six times as large. The middle of the screen stays where it is.
+  // The slider for the text size, 15 to 27, sets the zoom here: from the start view to the largest that two fingers can make. The middle of the screen stays where it is.
   function zoom(n) {
-    if (!view || !sizes[view.page]) return; var g = lay(view), W = g.start * Math.pow(LARGEST, (n - 15) / 12), k = W / g.wide; hand = null;
+    if (!view || !sizes[view.page]) return; var g = lay(view), W = g.start * Math.pow(g.most / g.start, (n - 15) / 12), k = W / g.wide; hand = null;
     view = { page: view.page, zoom: n > 15 ? W / wide : 0, x: ((wide / 2 - g.left) * k - wide / 2) / W, y: ((high / 2 - g.top) * k - high / 2) / (g.high * k) };
     g = lay(view); view.x = g.x / g.wide; view.y = g.y / g.high; draw();
   }
   function knob() {
-    var k = view && sizes[view.page] ? Math.max(1, lay(view).wide / lay(view).start) : 1;
-    $('size').value = 15 + Math.round(12 * Math.log(k) / Math.log(LARGEST)); $('size').setAttribute('aria-valuetext', Math.round(k * 100) + '%');
+    var g = view && sizes[view.page] && lay(view), k = g ? Math.max(1, g.wide / g.start) : 1;
+    $('size').value = 15 + (g ? Math.round(12 * Math.log(k) / Math.log(g.most / g.start)) : 0); $('size').setAttribute('aria-valuetext', Math.round(k * 100) + '%');
   }
 
   // ---------------------------------------------------------------- fingers
