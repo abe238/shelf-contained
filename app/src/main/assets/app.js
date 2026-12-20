@@ -543,8 +543,16 @@
   function box(r, n, i) { r.setStart(n, i); r.setEnd(n, i + 1); return r.getClientRects()[0]; }
   function locate(p) { // The first letter of page p.
     if (!p) return 0;
-    var w = texts(), seen = 0, n, r = document.createRange();
-    while ((n = w.nextNode())) {
+    var w = texts(), all = [], seen = 0, n, r = document.createRange(), from = 0, to, mid, at, c;
+    while ((n = w.nextNode())) all.push(n);
+    // The text runs through the pages in order, so halves find the place without asking for all of it. A few before it are looked at too, for text that stands a little out of line.
+    for (to = all.length; from < to;) {
+      for (at = mid = (from + to) >> 1, c = null; at < to; at++) { if (!/\S/.test(all[at].data)) continue; r.selectNodeContents(all[at]); if ((c = r.getClientRects()).length) break; c = null; }
+      if (!c || pageOf(c[c.length - 1]) >= p) to = mid; else from = at + 1;
+    }
+    from = Math.max(0, from - SPARE); for (at = 0; at < from; at++) seen += bareLength(all[at].data);
+    for (; at < all.length; at++) {
+      n = all[at];
       if (n.length && /\S/.test(n.data)) {
         r.selectNodeContents(n); var q = r.getClientRects();
         if (q.length && pageOf(q[q.length - 1]) >= p) {
