@@ -443,6 +443,7 @@
     $('c').className = animate ? 'turn' : '';
     $('c').style.transform = 'translate3d(' + -page * W + 'px,0,0)';
     label();
+    if (window.Shelf && Shelf.read.moved) Shelf.read.moved();
   }
   function imagesReady(my) { // A picture that comes later still moves the text, so the pages are counted again then.
     var w = [].filter.call($('c').getElementsByTagName('img'), function (i) { return !i.complete; });
@@ -787,6 +788,17 @@
   // What online.js builds with. onTablet(b) finds the copy here of a book from elsewhere.
   window.Shelf = { $: $, el: el, get: get, put: put, tile: tile, cover: cover, status: status, card: card, closeCard: closeCard, awake: awake, speak: speak, licenses: licenses, openBook: openBook, drawLibrary: drawLibrary,
     books: function () { return books; }, onTablet: sameBook, picking: function () { return hearting; }, tab: function () { return shelf; } };
+
+  // What speak.js reads aloud with. Positions are character positions of the chapter text, the same as in places[].
+  window.Shelf.read = {
+    now: function () { return book && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(meta.lang || '') ? meta.lang : '', text: plainText(), root: $('c'), bad: broken } : null; },
+    where: function () { return book && !busy && chap >= 0 ? { chap: chap, page: page } : null; },
+    pageOf: function (o) { return find({ offset: o }); },
+    turn: function (p) { if (p !== page) step(p); },
+    open: function (i) { return show(i, { offset: 0 }); },
+    hide: function () { chrome(false); },
+    moved: null // speak.js hears about every change of page.
+  };
 
   // For tests.
   window.state = function () { return JSON.stringify({ book: book && book.title, chap: chap, page: page, pages: pages, busy: busy, size: set.size, font: set.font, pct: $('pct').textContent, n: meta && meta.spine.length }); };

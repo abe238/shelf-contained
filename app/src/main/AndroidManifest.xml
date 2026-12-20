@@ -5,6 +5,10 @@
     <!-- Asked for only when an app on Android 9 or older hands over a book by its file path. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Android cannot allow plain http for home addresses only, so it is on here and net/Address.java enforces the rule. -->
+    <!-- Android 11 and newer show an app only the speech engines it names. Read aloud uses whichever one is installed. -->
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
     <application
         android:label="@string/app_name"
         android:icon="@drawable/icon"

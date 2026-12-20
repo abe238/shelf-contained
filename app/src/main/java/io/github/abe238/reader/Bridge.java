@@ -44,6 +44,16 @@ final class Bridge {
     /** Looks through the whole book in the background, then calls onFound(token, results, parts that could not be read). */
     @JavascriptInterface public void search(String query, int token) { app.search(query, token); }
 
+    // ---- read aloud. Answers come through onSpeech(event). Nothing starts before speakStart, and a book can only be read by the device's own voice.
+
+    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries. */
+    @JavascriptInterface public int speakStart(String lang) { return app.speaker.start(lang); }
+
+    /** Queues a piece, after the answer {ready, max}. Pieces are at most max letters. */
+    @JavascriptInterface public void speakSay(int session, String id, String text) { app.speaker.say(session, id, text); }
+
+    @JavascriptInterface public void speakStop() { app.speaker.stop("pause"); }
+
     // ---- settings and the screen
 
     @JavascriptInterface public String load(String key) { return app.prefs.getString("s:" + key, ""); }

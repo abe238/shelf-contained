@@ -33,6 +33,10 @@ That is the complete list. The text links on the Free books tab (Project Gutenbe
 
 The app sends no cookies and no Referer, and it keeps no web cache. The released app writes nothing about titles, addresses or logins to the system log. A debug build that you make yourself can log a file name.
 
+## Reading aloud
+
+Only after you tap Play in a book. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, and it tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
+
 ## Logins
 
 A login is accepted only for `https://` book servers. It is stored on the device, encrypted with a key that stays in the Android Keystore, and it is sent only to that server. A home server (`http://` with a private number) never stores or sends a login. If it asks for one, the app tells you and stops.

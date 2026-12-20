@@ -18,6 +18,7 @@ function standIn() {
   const N = { version: () => '1.0.0', storeAll: (p, f, s) => { if (T.full) return false; localStorage['s:places'] = p; localStorage['s:favs'] = f; localStorage['s:settings'] = s; return true; }, load: k => localStorage['s:' + k] || '', store: (k, v) => { localStorage['s:' + k] = v; }, room: () => -1,
     sources: () => JSON.stringify(T.servers), removeSource: i => { T.servers = T.servers.filter(x => x.id !== i); return true; },
     addSource: (a, n, u, p, t) => { T.last = t; }, browse: (a, h, t) => { T.last = t; }, searchSource: (a, w, t) => { T.last = t; }, get: (a, h, t) => { T.last = t; }, link: () => true, oldWeb: () => true, getLink: (a, t) => { T.last = t; },
+    speakStart: l => { T.spoke = []; T.lang = l; return T.session = (T.session || 0) + 1; }, speakSay: (n, id, t) => { T.spoke.push({ n, id, t }); }, speakStop: () => { T.stopped = (T.stopped || 0) + 1; },
     library: () => JSON.stringify({ books: T.books, busy: !!T.busy }), offline: () => T.off, setOffline: on => { T.off = on; localStorage.off = on ? '1' : ''; if (window.onNet) onNet('', { state: 'offline', on }); },
     removeBook: id => { T.books = T.books.filter(b => b.id !== id); T.save(); return true; },
     open: id => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
@@ -312,6 +313,21 @@ function standIn() {
     const shown = []; for (const [i, o] of spots) { await js('while (back()); 1'); await putPlace({ o }); await openA(); shown.push((await st()).page); } same(shown, spots.map(s => s[0]), 'every page is found again in a paragraph with line breaks');
     is(spots.every((s, i) => !i || s[1] > spots[i - 1][1]), 'the places go forward');
     await js('while (back()); 1'); await putPlace({ hl: [{ s: 0, a: 10, b: 9e5, p: 0, t: 'all' }] }); await openA(); is(await js(`!!${id('c')}.querySelector('td mark.hl') && !${id('c')}.querySelector('tr > mark, table > mark, tbody > mark')`), 'a highlight over a table stays in its cells'); wrapped = false; await js('while (back()); 1');
+
+    // ---- read aloud. A fake engine answers, so there is no sound, and the page does what a person would see.
+    wrapped = false; await putPlace({}); await openA(); await at(240, 400);
+    const listen = id('listen'), heardSay = ev => js(`onSpeech(Object.assign({ s: T.session }, ${JSON.stringify(ev)}))`), spoken = () => js('T.spoke.slice()');
+    is(!(await js(`T.calls.some(c => /^speak/.test(c[0]))`)), 'the speech engine is not touched until Play'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'false', 'Play is not pressed');
+    await tap(listen); same(await js('[T.lang, T.calls.filter(c => c[0] === "speakStart").length, ' + id('top') + '.hidden]'), ['en', 1, true], 'Play starts the engine in the language of the book and hides the bars'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'true', 'Play is pressed');
+    await heardSay({ ready: true, max: 4000, voice: 'x' }); let sp = await spoken(); same(sp.length, 2, 'two pieces to start with'); is(/^Part /.test(sp[0].t) && /^Paragraph 0\./.test(sp[1].t), 'the heading is a piece of its own: ' + JSON.stringify(sp.map(x => x.t)));
+    const run = async (limit) => { for (let i = 0; i < limit; i++) { let q = await spoken(); if (!q[i]) { await nap(200); q = await spoken(); } if (!q[i]) break; await heardSay({ start: q[i].id }); await heardSay({ done: q[i].id }); } };
+    await run(40); const turned = await st(); is(turned.page > 0, 'the page turned along'); const sq = await spoken(), lastSaid = sq[Math.min(39, sq.length - 1)].t, para = /^Paragraph (\d+)\./.exec(lastSaid);
+    await nap(500); is(!!para && await shows(+para[1]), 'the piece that is spoken is on the page: ' + lastSaid.slice(0, 20)); await nap(900); is((await mine()).o > 0, 'and the place is saved');
+    await js(`${id('next')}.click()`); same(await js('[T.stopped, ' + listen + '.getAttribute("aria-pressed")]'), [1, 'false'], 'turning the page by hand ends the reading');
+    await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); await heardSay({ start: (await spoken())[0].id }); same((await spoken()).length, 3, 'it goes on from the page that is shown'); await js(`${listen}.click()`); same(await js('T.stopped'), 2, 'Play again is Pause');
+    await js(`${listen}.click()`); await heardSay({ fail: 'no_voice' }); is((await text('card')).includes('No voice for the language of this book (en)'), 'a missing voice is explained'); same(await js(`${listen}.getAttribute('aria-pressed')`), 'false', 'and Play is back'); await js('back()');
+    await js(`${listen}.click()`); await heardSay({ fail: 'network_only' }); is((await text('card')).includes('does not use one'), 'online voices are refused with a reason'); await js('back()');
+    await js(`${listen}.click()`); await heardSay({ ready: true, max: 4000 }); await run(400); const over = await st(); same(over.chap, 1, 'it goes on in the next chapter'); await js(`${id('home')}.click()`); await js('while (back()); 1'); wrapped = true;
 
     // ---- keys
     const press2 = async (key, code, shift) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers: shift ? 8 : 0, text: type === 'keyDown' && code === 13 ? '\r' : undefined }); await nap(120); };

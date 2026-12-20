@@ -108,6 +108,7 @@ public final class MainActivity extends Activity {
     private Book book;
     private volatile String bookId = "";
     private volatile int searchToken;
+    Speaker speaker;  // Reads aloud. Starts nothing until the page asks.
     private List<Uri> asked;  // file: addresses that wait for permission.
     private boolean askedOpen;
 
@@ -154,6 +155,7 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(this), "Native");
+        speaker = new Speaker(e -> new SpeechEngine(this, e, BuildConfig.DEBUG), json -> tell("onSpeech", json));
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
         warmth.setClickable(false);
@@ -307,6 +309,7 @@ public final class MainActivity extends Activity {
 
     /** Nothing connects while the app is off the screen. A rotation is no reason to stop a download. */
     @Override protected void onStop() {
+        if (speaker != null) speaker.stop("screen");  // No background service yet: reading ends when the app leaves the screen.
         if (online != null && live == this && !isChangingConfigurations()) online.away();
         if (question != null) question.cancel();  // Its connection has ended.
         question = null;
@@ -563,6 +566,7 @@ public final class MainActivity extends Activity {
     // ---- the open book
 
     synchronized Book openBook(String id) throws IOException {
+        speaker.stop("book");
         reading(true);
         if (book != null) book.close();
         book = null;
@@ -573,6 +577,7 @@ public final class MainActivity extends Activity {
     }
 
     synchronized void closeBook() {
+        if (speaker != null) speaker.stop("book");
         searchToken = -1;
         bookId = "";
         try { if (book != null) book.close(); } catch (IOException ignored) { }
