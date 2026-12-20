@@ -96,6 +96,7 @@ public final class Online {
     private final Fetcher fetcher;
     private final Sources sources;
 
+    private volatile Cloud cloud;
     private Call list, download;
     private boolean offline, reading, away;
     /** Counts changes of the switch, so a late yes to an old question does nothing. */
@@ -109,8 +110,10 @@ public final class Online {
 
     public Online(Listener listener, BookSink sink, Store store, Vault vault, SSLSocketFactory tls, String version) {
         this(listener, sink, store, vault, Address.RULES, new Fetcher(tls,
-            "ShelfContained/" + version + " (+https://github.com/abe238/shelf-contained)", Address.RULES, 15000, 60000, Fetcher.MAX_BOOK));
+            agent(version), Address.RULES, 15000, 60000, Fetcher.MAX_BOOK));
     }
+
+    static String agent(String version) { return "ShelfContained/" + version + " (+https://github.com/abe238/shelf-contained)"; }
 
     Online(Listener listener, BookSink sink, Store store, Vault vault, Address.Rules rules, Fetcher fetcher) {
         this.listener = listener;
@@ -452,13 +455,17 @@ public final class Online {
         });
     }
 
+    /** The Google voice obeys the same switch. It is the only thing that connects while a book is open, and it looks at the stored value itself. */
+    void obey(Cloud c) { cloud = c; }
+
     private void switched(boolean on) {
         offline = on;
         store.put("offline", on ? "1" : "0");
+        if (on && cloud != null) cloud.cut("offline");
         say("", json("state", "offline", "on", on));
     }
 
-    /** A book was opened. Everything stops, and nothing connects until readerClosed. */
+    /** A book was opened. Everything here stops, and nothing here connects until readerClosed. Only the Google voice (Cloud) may, between Play and Stop. */
     public synchronized void readerOpened() {
         reading = true;
         end(list, "reading");

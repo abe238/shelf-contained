@@ -14,7 +14,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 3
-        versionName = '1.1.1'
+        versionName = '1.2.0'
     }
     enableKotlin = false  // Otherwise the build tools add the Kotlin library to the app, and nothing here uses it.
     buildFeatures { buildConfig = true }
@@ -33,10 +33,14 @@ android {
             enableV3Signing = true
         }
     }
+    testOptions { unitTests.returnDefaultValues = true }  // The tests of the speech classes make Android objects that do nothing.
     buildTypes {
         release { if (haveKey) signingConfig = signingConfigs.release }
     }
 }
+
+// The class that plays is in release builds only, so its test needs a release too. It makes no sound: the Android classes of unit tests are empty.
+androidComponents { beforeVariants(selector().withBuildType('release')) { v -> v.hostTests.get('UnitTest').enable = true } }
 
 // A release without the key stops here, so an unsigned or wrongly signed file is never mistaken for a release.
 def needKey = tasks.register('needReleaseKey') {

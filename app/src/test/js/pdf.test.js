@@ -15,6 +15,7 @@ function standIn() {
   const T = window.T = { calls: [], t: 100, books: [{ id: 'aaaa000000000001', title: 'Tide Tables', author: 'Nora Lind', cover: false, size: 1e6, added: 1001, kind: 'pdf' }, { id: 'aaaa000000000002', title: 'The Salt Road', author: 'Ines Calder', cover: false, size: 1e6, added: 1000 }] };
   const N = { load: k => localStorage['s:' + k] || '', store: (k, v) => { localStorage['s:' + k] = v; }, room: () => -1, version: () => '1', offline: () => false, library: () => JSON.stringify({ books: T.books, busy: false }),
     openPdf: () => { if (localStorage.pdf === 'never') return 0; const t = ++T.t; if (localStorage.pdf) setTimeout(() => onPdf(Object.assign({ t }, JSON.parse(localStorage.pdf))), 20); return t; },
+    speakStart: () => 1, voiceTip: () => true, google: () => JSON.stringify({ on: false, key: false, used: 0, limit: 1, max: 1, size: 0, app: 'x', cert: 'x' }), googleUsed: () => 0,
     open: () => JSON.stringify({ spine: [{ p: 'a.html', n: 5000 }, { p: 'b.html', n: 5000 }], toc: [{ t: 'One', p: 'a.html', f: '', d: 0 }, { t: 'Two', p: 'b.html', f: '', d: 0 }], lang: 'en' }) };
   window.Native = new Proxy(N, { get: (t, k) => (...a) => { if (k !== 'load') T.calls.push([k, ...a]); return t[k] ? t[k](...a) : undefined; } });
 }
@@ -133,6 +134,10 @@ function paint(look, page, wide, high, x, y, w, h) {
     // ---- a book after a PDF is what it always was
     await js(`Shelf.openBook(T.books[1])`); await until('!JSON.parse(state()).busy && JSON.parse(state()).pages > 1', 'the book'); await at(330, 300); await nap(50); same([(await st()).page, (await st()).chap], [1, 0], 'a book turns'); await at(180, 300);
     same(await Promise.all(['seekword', 'size', 'fonts', 'pdf'].map(hidden)), [false, false, false, true], 'with all its controls'); same(await js(`[seek.max, contents.getAttribute('aria-label'), ${id('toc')}.querySelector('h1').textContent, where.textContent, seek.getAttribute('aria-valuetext')]`), ['1000', 'Contents, bookmarks and highlights', 'Contents', 'One', null], 'and names'); await out();
+
+    // ---- nothing is read aloud from a PDF, and a reading ends when one opens
+    pdf(); await js(`localStorage.pdf = '{"pages":5}'; Shelf.openBook(T.books[1])`); await until('!JSON.parse(state()).busy', 'the book'); await at(180, 300); await tap(id('listen')); await js(`onSpeech({ s: 1, ready: true, max: 400, voice: 'x' })`); same(await js(`[listen.getAttribute('aria-pressed'), voices.hidden, T.calls.some(c => c[0] === 'speakSay')]`), ['true', false, true], 'a book is read aloud');
+    await js(`T.calls = []; onAdded({ ok: [T.books[0].id], bad: [], show: true, open: true })`); await still(); same(await js(`[T.calls.map(c => c[0]).filter(c => /^(speakStop|openPdf)$/.test(c)), listen.getAttribute('aria-pressed')]`), [['speakStop', 'openPdf'], 'false'], 'it ends when a PDF opens'); await at(180, 300); is(!(await hidden('sheet')), 'the controls show'); same([await hidden('listen'), await hidden('voices'), await js('Shelf.read.now()')], [true, true, null], 'without Play and Voices'); await out();
 
     // ---- one page
     await open({ pages: 1 }); await still(); await out(); p = await place(); same([p.s, p.p, p.done], [0, 1, true], 'one page is 100%'); same(Backup.places({ aaaa000000000001: p }).dropped, false, 'and can be stored');

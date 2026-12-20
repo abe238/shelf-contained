@@ -11,4 +11,25 @@
     <string name="turn_off">Turn off</string>
     <string name="connect">Connect</string>
     <string name="not_now">Not now</string>
+    <string name="save">Save</string>
+    <string name="google_on">Turn on the Google Cloud voice?</string>
+    <string name="google_warning">While it reads, the text of the book goes to Google, a short piece at a time. With it go your key and the name of this app. Google sees your IP address.\n\nIt uses your own Google account. Past the free amount of each month, Google charges you. The app stops at a monthly limit that you can lower, but it counts this device only. Other devices and apps on the same Google account are not counted.\n\nIt sends text only between Play and stop, and never while Offline is on.</string>
+    <string name="google_old">On this version of Android, a certificate that somebody installed on the device can let them read this traffic, your key included.</string>
+    <string name="google_agree">I agree</string>
+    <string name="google_off">Turn off the Google Cloud voice?</string>
+    <string name="google_off_text">The voice of your device reads from the next Play on. The key and the saved sound stay on this device.</string>
+    <string name="google_key">Google key</string>
+    <string name="google_key_text">Paste or type the key from your Google Cloud project. It is stored encrypted on this device, and the app never shows it again.</string>
+    <string name="google_key_bad">This is not a key, or it could not be saved. Copy it again from Google, with nothing before or after it.</string>
+    <string name="google_limit">Monthly limit</string>
+    <string name="google_limit_text">How many characters this device may send to Google in a month, up to %1$s. At the limit, the voice of your device goes on.</string>
+    <string name="google_limit_bad">Type a number from 0 to %1$s.</string>
+    <string name="google_remove">Remove the key?</string>
+    <string name="google_remove_text">This device forgets the key, and the Google Cloud voice is turned off. The key still works at Google until you delete it there.</string>
+    <string name="google_remove_yes">Remove key</string>
+    <string name="google_clear">Delete all clips?</string>
+    <string name="google_clear_text">The saved sound of every book goes. To hear those pages with the Google Cloud voice again costs characters again.</string>
+    <string name="google_clear_yes">Delete</string>
+    <string name="google_copied">SHA-1 copied.</string>
+    <string name="google_not_saved">This could not be saved. The device may be full.</string>
 </resources>

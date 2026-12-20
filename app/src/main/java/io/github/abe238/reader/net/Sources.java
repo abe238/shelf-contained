@@ -121,13 +121,13 @@ final class Sources {
         return b;
     }
 
-    private static String hex(byte[] d) {
+    static String hex(byte[] d) {
         StringBuilder b = new StringBuilder();
         for (byte x : d) b.append(Character.forDigit(x >> 4 & 15, 16)).append(Character.forDigit(x & 15, 16));
         return b.toString();
     }
 
-    private static byte[] unhex(String s) {
+    static byte[] unhex(String s) {
         byte[] d = new byte[s.length() / 2];
         for (int i = 0; i < d.length; i++) d[i] = (byte) Integer.parseInt(s.substring(2 * i, 2 * i + 2), 16);
         return d;

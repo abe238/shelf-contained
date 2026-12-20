@@ -62,6 +62,7 @@
 <ul>
 <li>Shelf: cover grid, Keep reading, sort, search, favorites, hold to remove, sample book.</li>
 <li>Reader: pages, three typefaces, text size, day, night and automatic colors, brightness, warmth, highlights, bookmarks, contents, search in the book, rotation.</li>
+<li>PDF: pages as pictures, turning, zoom with two fingers or the slider, night colors, bookmarks, place and progress.</li>
 <li>Getting books: the file picker, Share, Open with, OPDS 1.2 servers, Project Gutenberg search, shared EPUB links. Each cover shows an arrow (get it), a ring (coming) or a check (here).</li>
 <li>About, with the version, and a backup file for places, bookmarks, highlights, favorites and settings.</li>
 <li>Keyboard: arrows, Page Up and Page Down, and Space turn pages, Enter shows the controls, Escape goes back, Delete removes a book. The controls have names for screen readers.</li>
@@ -71,8 +72,10 @@
 
 <h3>Known limits</h3>
 <ul>
+<li>A PDF is fixed pages: no search, highlights, text size, links, contents list or read aloud. One with a password does not open.</li>
 <li>No real phone has run the app. Release checks use emulators with the normal installer and one real Android 6 tablet. The README says this plainly.</li>
 <li>GitHub runs no checks by itself. The workflow starts only by hand. <code>tools/check.sh</code> on a developer's computer is the gate, and releases are built and signed there with <code>tools/release.sh</code>.</li>
+<li>A release updates the README, the guides and the website together with the app. <code>tools/release.sh</code> stops when one of them is stale. Add a line to <code>tools/facts.txt</code> for each new feature or format, and look at every screenshot: a script cannot see that one shows the old screen.</li>
 <li>A backup does not hold books or book servers. At most 500 bookmarks and 2,000 highlights for a book.</li>
 <li>On old Android versions the browser may refuse some of the websites, because it does not know their certificates. The search in the app works there.</li>
 </ul>
@@ -93,9 +96,10 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <tr><th>File</th><th>Job</th></tr>
 <tr><td>MainActivity.java</td><td>The window, the WebView, intents, the file picker, native questions, Back, insets, brightness and warmth. Serves every request of the page. It has no unit tests: a change here is proved on an emulator.</td></tr>
 <tr><td>Bridge.java</td><td>All methods the page can call, as <code>window.Native</code>. Thin: it checks ids and builds answers, the work is elsewhere.</td></tr>
-<tr><td>Shelf.java</td><td>The library: <code>books/ID.epub</code>, <code>covers/ID.jpg</code>, <code>shelf.json</code>. The id is the first 16 hex digits of the file's SHA-256. Saves to a part file, syncs, renames. <code>recover()</code> finds books again after a crash. Each entry remembers its <code>origin</code>, the place on a server it came from.</td></tr>
-<tr><td>Importer.java</td><td>The one way in for a book. Bounded copy, hash, open and check, then an atomic move. Answers ok, duplicate, not_epub, locked, damaged, too_big, no_room or failed.</td></tr>
+<tr><td>Shelf.java</td><td>The library: <code>books/ID.epub</code> or <code>books/ID.pdf</code>, <code>covers/ID.jpg</code>, <code>shelf.json</code>. The id is the first 16 hex digits of the file's SHA-256. Saves to a part file, syncs, renames. <code>recover()</code> finds books again after a crash. Each entry remembers its <code>origin</code>, the place on a server it came from.</td></tr>
+<tr><td>Importer.java</td><td>The one way in for a book. Bounded copy, hash, open and check, then an atomic move. Answers ok, duplicate, not_epub, locked, damaged, stopped, too_big, no_room or failed. stopped: the process that looks into a PDF ended or did not answer, which says nothing about the file. Book servers and shared links bring no PDF.</td></tr>
 <tr><td>Epub.java, Book.java</td><td>Reads an EPUB: spine, contents, text, pictures, with size limits. Finds copy protection.</td></tr>
+<tr><td>PdfBook.java, PdfPages.java, PdfService.java</td><td>Reads a PDF with the PdfRenderer of Android. PdfService draws in a process of its own without any rights, because a hostile PDF can take over the code that draws it. It gets one file to read and gives back numbers and raw pixels. PdfPages starts that process, asks one thing at a time, checks every answer, and drops the process when it dies or takes too long. PdfBook lets the requests of the page and the importer wait for an answer.</td></tr>
 <tr><td>Pictures.java</td><td>Picture size checks and small covers.</td></tr>
 <tr><td>net/Online.java</td><td>The network facade for the bridge: servers, lists, downloads, questions, the Offline switch. Holds the opaque handles. Starts one thread for each call.</td></tr>
 <tr><td>net/Call.java, net/Failure.java</td><td>One running call that can be stopped, and the error with its code.</td></tr>
@@ -104,10 +108,15 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <tr><td>net/Opds.java, net/Feed.java</td><td>Reads an OPDS 1.2 catalog into a plain model. A catalog with a doctype is refused.</td></tr>
 <tr><td>net/Gutenberg.java</td><td>The rules for Project Gutenberg's catalog.</td></tr>
 <tr><td>net/Sources.java</td><td>Saved servers. Logins are encrypted.</td></tr>
-<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then five bundled public roots. The Keystore key and the settings of the network part.</td></tr>
-<tr><td>app.js</td><td>Shelf, search, favorites, question card, reader. Offers <code>window.Shelf</code> to online.js.</td></tr>
+<tr><td>net/Trust.java, net/Platform.java</td><td>System certificates first, then nine bundled public roots. The Keystore key and the settings of the network part.</td></tr>
+<tr><td>app.js</td><td>Shelf, search, favorites, question card, reader. Offers <code>window.Shelf</code> to online.js, pdf.js and speak.js.</td></tr>
+<tr><td>pdf.js</td><td>The pages of a PDF as pictures on a canvas, and the fingers on them: turning, zoom, moving, night. Keeps three pictures: this page, the next and the one before. For app.js a PDF is a book with one part for each page, so places, bookmarks and progress need nothing of their own: <code>s</code> is the page, <code>o</code> is 0, <code>k</code> is -1 and <code>hl</code> is empty.</td></tr>
 <tr><td>online.js</td><td>Book servers, Free books, downloads and the signs on covers.</td></tr>
 <tr><td>backup.js</td><td>The rules for stored data. Pure functions with no DOM and no <code>Native</code>: check a stored value, make a backup, read one, merge one. Loaded before app.js.</td></tr>
+<tr><td>speak.js</td><td>Read aloud. Cuts the chapter text into short pieces at sentence ends and block borders, hands them to <code>Native</code> a few at a time, and turns the pages along by character position. The page tells it when the person goes somewhere or marks text (<code>Shelf.read.left</code>), which ends the reading at once, and when the same text has a new layout (<code>Shelf.read.laid</code>), which does not. Loaded after app.js, which offers <code>Shelf.read</code>.</td></tr>
+<tr><td>Speaker.java, SpeechEngine.java, SoundGuard.java, DeviceVoice.java</td><td>Read aloud on the Android side. Speaker holds the session, the stop rules and the choice of a voice, and knows no Android class. It starts nothing unless a book is open and the app is on the screen. SpeechEngine talks to TextToSpeech, and checks before every piece that the voice is still the chosen one and is listed as offline. The engine is another app, so more than that cannot be promised. Android does not tell when that app dies, so SpeechEngine looks every 3 seconds while a piece is out and ends the reading after two silent looks. SoundGuard watches audio focus and the headphones. There are two DeviceVoice classes: the one in <code>app/src/release/java</code> speaks, the one in <code>app/src/debug/java</code> writes files and pretends, so a debug build has no code that plays. <code>speak.test.js</code> and <code>tools/check.sh</code> check both.</td></tr>
+<tr><td>CloudVoice.java, ClipPlayer.java, GoogleWindows.java</td><td>The Google Cloud voice on the Android side. CloudVoice is the second <code>Speaker.Engine</code>. It asks for at most two pieces ahead and reports a failure when the failed piece is next. ClipPlayer has twins like DeviceVoice: the release one plays, the debug one only waits. GoogleWindows holds the native windows for consent, key, limit and deleting. Nothing else turns the voice on or sets a key.</td></tr>
+<tr><td>net/Cloud.java, net/Google.java, net/Meter.java, net/Clips.java, net/Wire.java</td><td>The Google Cloud voice on the network side. Cloud is the one way in, and there is one in a process. Google knows the service, Meter counts, Clips keeps the sound. Wire has twins: the release one goes to Google, the debug one only to <code>https://localhost:8443</code> on the device, with the certificate in <code>files/fake-root.pem</code>. So a debug build cannot cost money.</td></tr>
 <tr><td>app.css, index.html</td><td>The look and the fixed markup. The app's name comes from <code>{{app}}</code>, which Java fills in from <code>strings.xml</code>.</td></tr>
 </table></div>
 
@@ -115,23 +124,29 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <p>The page calls <code>Native</code>. Calls run on a WebView thread, never on the main thread. Some answer directly, the rest answer later by calling a function of the page.</p>
 <div class="wide"><table>
 <tr><th>Call</th><th>Returns</th><th>Later answer</th></tr>
-<tr><td><code>library()</code></td><td>JSON text <code>{books: [{id, title, author, cover, size, added}], busy}</code>. On failure <code>{"books":[]}</code>.</td><td><code>onLibrary()</code> when the shelf changed.</td></tr>
+<tr><td><code>library()</code></td><td>JSON text <code>{books: [{id, title, author, cover, size, added}], busy}</code>. A PDF also has <code>kind: "pdf"</code>. On failure <code>{"books":[]}</code>.</td><td><code>onLibrary()</code> when the shelf changed.</td></tr>
 <tr><td><code>addBooks()</code>, <code>addSample()</code></td><td>Nothing.</td><td><code>onAdded({ok, bad, show, open})</code></td></tr>
 <tr><td><code>removeBook(id)</code></td><td>true or false.</td><td></td></tr>
 <tr><td><code>drawn()</code></td><td>Nothing. Says the page can hear news.</td><td><code>onAdded(...)</code>, <code>onLink(address)</code> for what waited.</td></tr>
 <tr><td><code>open(id)</code></td><td>JSON text <code>{spine: [{p, n}], toc: [{t, p, f, d}], lang}</code>, or an empty string on failure. It reads the book's structure before it returns.</td><td></td></tr>
-<tr><td><code>closeBook()</code></td><td>Nothing.</td><td></td></tr>
+<tr><td><code>openPdf(id)</code></td><td>The number T of this opening, or 0 when it is not possible. Closes what was open and returns at once. For a PDF it takes the place of <code>open</code>.</td><td><code>onPdf({t, pages})</code>, or <code>onPdf({t, fail})</code> with locked, damaged, stopped or failed, and then it is closed already.</td></tr>
+<tr><td><code>closeBook()</code></td><td>Nothing. Also closes a PDF, even one that is still opening.</td><td></td></tr>
 <tr><td><code>search(words, token)</code></td><td>Nothing.</td><td><code>onFound(token, hits, missed)</code></td></tr>
 <tr><td><code>load(key)</code></td><td>The stored text, or an empty string when there is none.</td><td></td></tr>
 <tr><td><code>store(key, value)</code></td><td>Nothing. The write is not confirmed.</td><td></td></tr>
 <tr><td><code>room()</code></td><td>The last light reading in lux, or -1.</td><td><code>onLight(lux)</code></td></tr>
+<tr><td><code>speakStart(lang, device)</code></td><td>The number of the session, or 0 when no book is open or the app is not on the screen. Starts the voice: the Google Cloud voice when it is on and <code>device</code> is false, else the speech engine with an offline voice.</td><td><code>onSpeech({s, ready, max, voice})</code>, or <code>{s, fail: no_engine|no_voice|network_only|engine}</code>, then <code>{s, start: id}</code>, <code>{s, done: id}</code>, <code>{s, err: id}</code> and <code>{s, stopped: why}</code>. <code>{s, fallback: code, id}</code> says that the Google Cloud voice is over. The page then starts again with <code>device</code> at the first letter of that piece, or from the start when <code>id</code> is empty.</td></tr>
+<tr><td><code>google()</code>, <code>googleUsed()</code></td><td><code>google</code> is JSON text <code>{on, key, used, limit, max, size, app, cert}</code>. <code>key</code> only says whether there is one. <code>googleUsed</code> is the characters sent this month.</td><td></td></tr>
+<tr><td><code>googleAsk(what)</code></td><td>Nothing. Opens a native window: on, off, key, limit, remove or clear. Or copies the SHA-1: copy.</td><td><code>onGoogle()</code> when something changed.</td></tr>
+<tr><td><code>speakSay(session, id, text)</code>, <code>speakStop()</code></td><td>Nothing. A piece is at most <code>max</code> letters. Any stop lets go of the engine.</td><td></td></tr>
+<tr><td><code>chooseVoice()</code>, <code>voiceTip()</code></td><td><code>chooseVoice</code> opens the voice settings of Android, or its settings, and is <code>false</code> when there are none. <code>voiceTip</code> is <code>true</code> from Android 10 on, where the recommended voice app runs.</td><td></td></tr>
 <tr><td><code>light(bright, warm)</code>, <code>fullScreen()</code>, <code>awake(on)</code></td><td>Nothing.</td><td></td></tr>
 <tr><td><code>saveBackup()</code></td><td>Nothing. Asks where to keep the file.</td><td><code>onBackup({chosen: true})</code>, or <code>{saved: false}</code></td></tr>
 <tr><td><code>writeBackup(text)</code></td><td>Nothing. The page makes the text after the place is chosen, because Android may end the app while the person chooses.</td><td><code>onBackup({saved})</code></td></tr>
 <tr><td><code>pickBackup()</code></td><td>Nothing.</td><td><code>onBackup({picked, key})</code>. The page reads the file once from <code>/backup?KEY</code>.</td></tr>
 <tr><td><code>storeAll(places, favs, settings)</code></td><td>true when all three are on the disk. On false the old values are back.</td><td></td></tr>
 <tr><td><code>version()</code></td><td>The version name.</td><td></td></tr>
-<tr><td><code>link(name)</code></td><td>true when the browser opened. Only the names in <code>MainActivity.link</code> work: gutenberg, gutenberg-terms, standard, archive, manybooks, libby, source.</td><td></td></tr>
+<tr><td><code>link(name)</code></td><td>true when the browser opened. Only the names in <code>MainActivity.link</code> work: gutenberg, gutenberg-terms, standard, archive, manybooks, libby, sherpa, source.</td><td></td></tr>
 <tr><td><code>oldWeb()</code></td><td>true below Android 7.1.</td><td></td></tr>
 <tr><td><code>offline()</code></td><td>true or false.</td><td></td></tr>
 <tr><td><code>setOffline(on)</code></td><td>Nothing. Turning it off asks first.</td><td><code>onNet("", {state: "offline", on})</code></td></tr>
@@ -142,6 +157,7 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 </table></div>
 <p>In <code>onNet(token, r)</code>, <code>r.state</code> is <code>source</code>, <code>feed</code>, <code>progress</code>, <code>got</code> (with the book's <code>id</code>) or <code>error</code> (with <code>code</code> and <code>message</code>). An empty token carries <code>{state: "offline", on}</code>. A feed is <code>{state, title, search, next, entries}</code>. An entry is <code>{h, id, kind, title, author, note, files: [{h, label, size}], got}</code>. <code>h</code> and <code>next</code> are handles that only Java understands. <code>id</code> is a hash that tells two editions apart, never a number to show. <code>got</code> is the id of the copy on this device, or empty.</p>
 <p>The page loads its own files, covers and book parts with ordinary requests to <code>https://reader.local</code>, which <code>MainActivity</code> answers: <code>/app/...</code>, <code>/cover/ID</code>, <code>/book/ID/path</code>.</p>
+<p>For a PDF: <code>/pdf/T/PAGE/size</code> is JSON <code>{w, h}</code> in points. <code>/pdf/T/PAGE/WIDE/HIGH/X/Y/W/H/AHEAD</code> is the part of W x H pixels from X, Y of a page that is WIDE x HIGH as a whole, four bytes (red, green, blue, alpha) for each pixel and never more pixels than the screen has. PAGE counts from 0. AHEAD is 1 for a page that is not wanted yet. Without a picture the answer is only a status: 409 a newer page was asked for, the PDF is closed or too many wait, 422 the page is damaged, 504 it took too long, 502 the process ended, 400 wrong numbers. A page that hung is not tried again until the PDF is opened again, and the page does that on Try again.</p>
 
 <h3>What is stored</h3>
 <p>Page data is text in the shared preferences file <code>reader</code>, each key with <code>s:</code> in front:</p>
@@ -259,10 +275,22 @@ tools/sample.sh                             # builds the sample book again
 <tr><td>Not restored</td><td>"The backup could not be restored. Nothing was changed."</td></tr>
 </table></div>
 
+<h2 id="aloud">Read aloud: two voices, one seam</h2>
+<p>For readers, the guide is <a href="read-aloud.md">read-aloud.md</a>. For the code:</p>
+<ul>
+<li><code>Speaker.Engine</code> is the seam. The voice of the device is one engine, and <code>CloudVoice</code> is another. The page does not know which one speaks.</li>
+<li>The cloud voice is off until a person turns it on, accepts a warning and gives a Google key of their own. When a piece fails, for any reason, the failure is reported when that piece is next to be heard. The voice of the device goes on at its first letter until the next Play, and the page says why once.</li>
+<li>It is the one exception to decisions 1 and 9 below: it connects while a book is open, only between Play and Stop, and only with consent, a key and Offline off. Stop, closing the book and leaving the app drop everything that was not sent. A piece that was already sent may finish, for about 20 seconds at most, also when the app is off the screen. Offline, turning the voice off, another key or none, and deleting the clips or the book cut it at once. It still goes through <code>net/Fetcher</code>, to <code>texttospeech.googleapis.com</code> only, without redirects, and no other server.</li>
+<li>The key is typed into a native dialog and never passes through the page. It lies encrypted under a Keystore key. It is never logged, put in an address or saved in a backup.</li>
+<li>Characters are counted on the device before a request is sent, per month in Pacific time. Only WaveNet voices are used, so there is one counter. The limit is 3,500,000, can be lowered, and is never above 3,900,000. A brake stops at 120,000 in an hour. A failed request counts too. The page and a restored backup cannot write the counter, the limit or the consent. A paid request is never tried again by itself.</li>
+<li>Clips are kept in <code>files/aloud/&lt;book id&gt;/</code>, named by a hash of the voice and the text, 500 MB in all. They go with the book, or all at once with Delete all clips. A clip that arrives after Stop is still saved. Only an error about the sound itself deletes a clip. When the player fails, it stays.</li>
+<li>No test and no debug build makes a sound, and no test uses a real key.</li>
+</ul>
+
 <h2 id="decisions">Architecture decisions for a new coding agent</h2>
 <p>Read this before you change anything. Each line is a rule of the project.</p>
 <ol>
-<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects.</li>
+<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects. One exception: the <a href="#aloud">cloud voice</a>.</li>
 <li>The page never gets a web address from a catalog, and never the origin of a book. It gets opaque handles and hashes. Never add an address to an answer. The one address the page holds is the one a person typed or shared.</li>
 <li>Every book enters through <code>Importer</code>. Never write into <code>books/</code> anywhere else.</li>
 <li>A book's id is the hash of its file. A check mark needs the same source entry. The same title and author alone do not count.</li>
@@ -270,7 +298,7 @@ tools/sample.sh                             # builds the sample book again
 <li>JavaScript and CSS must run in Chrome 60: <code>var</code>, <code>function</code>, no arrow functions, no <code>async</code>, no <code>?.</code>, no CSS grid, no flex <code>gap</code>. Java must run on API 23. The page test runs in a new Chrome and does not catch this. <code>syntax.test.js</code> does.</li>
 <li>Text from outside goes in with <code>textContent</code>. Never <code>innerHTML</code>, except for fixed icons written in the code.</li>
 <li>Every stored offset counts the characters of a chapter without the soft hyphens the app adds. Page numbers change with the size and are never stored.</li>
-<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
+<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. After that, only the <a href="#aloud">cloud voice</a> may connect while the book is open, and only its last piece that was already sent may still finish after it. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
 <li>Network calls and imports return at once and answer later. <code>open(id)</code> and <code>library()</code> answer directly. Never do network work or a long loop inside a bridge method.</li>
 <li>Stored data and backup files are read only through the checks in <code>backup.js</code>. Restore adds and never removes. It is written in one commit or not at all.</li>
 <li><code>MainActivity</code> has no unit tests. A change there needs a check on an emulator.</li>

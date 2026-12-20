@@ -3,12 +3,18 @@ package io.github.abe238.reader.net;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpRetryException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
 import java.util.Collection;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -18,6 +24,10 @@ import javax.net.ssl.SSLSocketFactory;
 /** The only class that opens connections. */
 class Fetcher {
     static final long MAX_FEED = 4L << 20, MAX_BOOK = 500L << 20;
+    private static final int MAX_ERROR = 64 << 10;
+    /** The one place that is sent text: Google's speech service, and only for a person who turned it on with a key of their own. */
+    private static final Address SAY = Address.typed("https://texttospeech.googleapis.com/v1/text:synthesize", Address.RULES),
+        VOICES = Address.typed("https://texttospeech.googleapis.com/v1/voices", Address.RULES);
     private static final int MAX_HOPS = 5;
 
     /** A user name and password. They never appear in text form. */
@@ -84,6 +94,80 @@ class Fetcher {
         return open(from, origins, login, call, false, progress);
     }
 
+    /** The whole answer of the speech service, whatever its status. */
+    static final class Answer {
+        final int status;
+        final byte[] data;
+
+        Answer(int status, byte[] data) {
+            this.status = status;
+            this.data = data;
+        }
+    }
+
+    /** Asked when the secure connection stands and before any text is sent on it. What it throws ends the call. */
+    interface Gate { void pass() throws Failure; }
+
+    /**
+     * Sends text to be spoken, or with null gets the list of voices. The address is fixed and no redirect is followed. The length is
+     * fixed as well, which keeps the platform from sending the same text, and so the same cost, a second time on its own.
+     */
+    Answer speech(byte[] text, String key, String app, String cert, int maxMs, Gate gate, Call call) throws Failure {
+        // Each read has a limit of its own, but a server that sends a byte now and then never reaches it. Stopping the call closes the connection.
+        ScheduledFuture<?> end = CLOCK.schedule(() -> { call.stop("no_answer"); }, maxMs, TimeUnit.MILLISECONDS);
+        HttpURLConnection c = null;
+        try {
+            call.check();
+            c = prepare(text == null ? VOICES : SAY, "application/json", "identity");
+            c.setRequestProperty("X-Goog-Api-Key", key);
+            c.setRequestProperty("X-Android-Package", app);
+            c.setRequestProperty("X-Android-Cert", cert);
+            if (text != null) {
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(text.length);
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            }
+            connect(c, call);
+            gate.pass();
+            call.check();
+            if (text != null) try (OutputStream out = c.getOutputStream()) { out.write(text); }
+            int status;
+            try { status = c.getResponseCode(); }
+            catch (HttpRetryException e) { status = e.responseCode(); }  // A 401 or a redirect, which the platform would have answered by sending again.
+            call.check();
+            if (status < 0) throw new Failure("no_answer");
+            if (status >= 300 && status < 400) throw new Failure("moved_away");
+            InputStream in = status == 200 ? new Body(c, SAY, call, MAX_FEED, null) : c.getErrorStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            try {
+                for (int n; in != null && (n = in.read(b)) > 0;) {
+                    out.write(b, 0, n);
+                    if (status != 200 && out.size() > MAX_ERROR) break;
+                }
+            } catch (IOException e) {
+                call.check();
+                if (status == 200) throw e;  // Of an error the status alone is enough.
+            }
+            return new Answer(status, out.toByteArray());
+        } catch (Failure e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            call.check();
+            throw new Failure("no_answer");
+        } finally {
+            end.cancel(false);
+            if (c != null && call.live()) c.disconnect();  // A stopped call closes it on a thread of its own, and that can take as long as the server likes.
+        }
+    }
+
+    private static final ScheduledExecutorService CLOCK = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "net-clock");
+        t.setDaemon(true);
+        return t;
+    });
+
     private Body open(Address from, Collection<String> origins, Login login, Call call, boolean feed, Progress progress) throws Failure {
         Address at = from;
         for (int hop = 0; hop <= MAX_HOPS; hop++) {
@@ -124,6 +208,12 @@ class Fetcher {
     };
 
     private HttpURLConnection connect(Address at, Login login, boolean feed, Call call) throws IOException {
+        HttpURLConnection c = prepare(at, feed ? "application/atom+xml, application/xml;q=0.9, */*;q=0.1" : "application/epub+zip, */*;q=0.1", feed ? "gzip" : "identity");
+        if (login != null && !at.home()) c.setRequestProperty("Authorization", login.header());
+        return connect(c, call);
+    }
+
+    private HttpURLConnection prepare(Address at, String accept, String encoding) throws IOException {
         HttpURLConnection c = dial(at);
         if (c instanceof HttpsURLConnection) ((HttpsURLConnection) c).setSSLSocketFactory(tls);
         else if (!at.home()) throw new Failure("not_secure");
@@ -132,11 +222,14 @@ class Fetcher {
         c.setConnectTimeout(connectMs);
         c.setReadTimeout(readMs);
         c.setRequestProperty("User-Agent", agent);
-        c.setRequestProperty("Accept", feed ? "application/atom+xml, application/xml;q=0.9, */*;q=0.1" : "application/epub+zip, */*;q=0.1");
-        c.setRequestProperty("Accept-Encoding", feed ? "gzip" : "identity");
+        c.setRequestProperty("Accept", accept);
+        c.setRequestProperty("Accept-Encoding", encoding);
         // Nothing stays open after the answer.
         c.setRequestProperty("Connection", "close");
-        if (login != null && !at.home()) c.setRequestProperty("Authorization", login.header());
+        return c;
+    }
+
+    private static HttpURLConnection connect(HttpURLConnection c, Call call) throws IOException {
         call.using(c);
         try {
             // Only the connection and the TLS check. The request is sent after one more look at the call.

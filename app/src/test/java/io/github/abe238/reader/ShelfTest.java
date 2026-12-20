@@ -62,6 +62,18 @@ public class ShelfTest {
         assertEquals(a, again().find(from));
     }
 
+    /** What belongs to a book is deleted when its id is missing here. So the folder counts and not the list, and a folder that cannot be read is no empty one. */
+    @Test public void theIdsOfAllBooksInTheFolder() throws Exception {
+        File root = dir.newFolder(), books = new File(root, "books");
+        Shelf s = new Shelf(root);
+        assertTrue(s.ids().isEmpty());
+        for (String n : new String[] { "0123456789abcdef.epub", "0123456789abcdee.part", "other.epub" }) assertTrue(new File(books, n).createNewFile());
+        assertEquals(java.util.Collections.singletonList("0123456789abcdef"), s.ids());
+        for (File f : books.listFiles()) assertTrue(f.delete());
+        assertTrue(books.delete());
+        assertNull(s.ids());
+    }
+
     @Test public void idsArePlain() {
         assertTrue(Shelf.isId("0123456789abcdef"));
         for (String s : new String[] { null, "", "../../shelf", "0123456789abcde", "0123456789ABCDEF", "0123456789abcdef\n" }) assertFalse(Shelf.isId(s));
