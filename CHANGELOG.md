@@ -8,6 +8,9 @@
 - A page that is damaged or takes too long says so, and you can turn past it.
 - The pages are drawn in a separate process that has no access to your files or the network.
 - Book servers, the Project Gutenberg search and shared links still bring no PDF files.
+- A very heavy or broken PDF can take a little over a minute to check when you add it, and books you add after it wait for that.
+- The app keeps your place in up to 5,000 books. When that is full, it now asks before it forgets the place in the oldest one.
+
 ## 1.2.1
 
 - Turning a page and opening the controls in a book with very long chapters is fast again on old devices. Only the pages near the one you read are drawn.

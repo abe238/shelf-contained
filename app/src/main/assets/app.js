@@ -326,7 +326,7 @@
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
   function enter(b, data) {
-    book = b; here = null; told = false; meta = data; cache = {}; chap = -1;
+    book = b; here = null; told = broken = false; meta = data; cache = {}; chap = -1;
     before = [0]; data.spine.forEach(function (s, i) { before.push(before[i] + s.n); }); total = before[data.spine.length];
     data.index = Object.create(null); data.spine.forEach(function (s, i) { if (!(s.p in data.index)) data.index[s.p] = i; });
     $('about').hidden = $('library').hidden = true; $('reader').hidden = false; $('c').lang = /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(data.lang || '') ? data.lang : 'en'; $('name').textContent = b.title;

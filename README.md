@@ -87,7 +87,7 @@ Comfortable in a terminal? See [Build from the command line](#build).
 
 A Kindle-type book is turned into an EPUB once, on your device, when you add it. Fonts inside it are left out. Keep the original file if you want it: the app keeps only the converted book.
 
-A PDF is a stack of fixed pages, so the app shows each page the way it was made. Zoom with two fingers or with the slider in the reading settings. Night colors, bookmarks and your place work. Search, highlights, typefaces, links and read aloud do not.
+A PDF is a stack of fixed pages, so the app shows each page the way it was made. Zoom with two fingers or with the slider in the reading settings. Night colors, bookmarks and your place work. Search, highlights, typefaces, links and read aloud do not. A very heavy or broken PDF can take a little over a minute to check when you add it, and books you add after it wait for that.
 
 Long chapters turn fast on old tablets too, from version 1.2.1. In a chapter of 176 pages, a swipe on our Android 6 tablet took about two seconds before, and takes a quarter of a second now.
 
