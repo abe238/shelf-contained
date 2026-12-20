@@ -94,6 +94,16 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #c{position:absolute;top:0;-webkit-column-fill:auto;column-fill:auto;will-change:transform;text-align:justify;word-wrap:break-word;-webkit-hyphens:manual;hyphens:manual;-webkit-font-feature-settings:"liga","onum";font-feature-settings:"liga","onum";orphans:2;widows:2}
 #c.turn{transition:transform 180ms cubic-bezier(.22,1,.36,1)}
 #foot{position:absolute;left:38px;right:38px;bottom:16px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+/* A PDF. Its pages are pictures, so what needs text is hidden. */
+#pdf,.pdf #view,.pdf #seekword,.pdf #fonts,.pdf #sheet>.line:first-child{display:none}
+.pdf #pdf{display:block;position:absolute;top:0;left:0;right:0;bottom:0;touch-action:none}
+.pdf #foot{left:38px!important;right:38px!important;pointer-events:none}
+#pages{position:absolute;top:0;left:0;right:0;bottom:44px;overflow:hidden}
+#paper{position:absolute;top:0;left:0;background:#fff;pointer-events:none;transform-origin:0 0;will-change:transform}
+.night #paper{background:#000}
+#paper canvas{position:absolute;transform-origin:0 0}
+#pdfsays{position:absolute;left:22px;right:22px;top:36%;max-width:420px;margin:0 auto;padding:16px 20px;border-radius:8px;background:var(--panel);text-align:center;pointer-events:none}
+#pdfagain{margin:14px auto 0;pointer-events:auto}
 #c p{text-indent:1.4em}
 #c h1+p,#c h2+p,#c h3+p,#c h4+p,#c hr+p,#c p:first-child{text-indent:0}
 #c h1,#c h2,#c h3,#c h4,#c h5,#c h6{font-weight:600;text-align:left;text-indent:0;line-height:1.2;-webkit-column-break-after:avoid;-webkit-column-break-inside:avoid}

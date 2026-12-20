@@ -164,7 +164,9 @@
   $('findfree').onclick = function () { pickShelf('free'); };
   var WHY = {
     not_epub: ' is not an EPUB or Kindle book.', locked: ' is copy-protected and cannot be opened here.', damaged: ' is damaged and cannot be opened.', too_big: ' is too large.',
-    no_room: ' does not fit. This device is nearly full.', no_access: ' cannot be reached. Use Add a book to choose this file.', failed: ' could not be read.' };
+    no_room: ' does not fit. This device is nearly full.', no_access: ' cannot be reached. Use Add a book to choose this file.', failed: ' could not be read.',
+    stopped: ' could not be opened this time. Please try again.', password: ' is locked with a password and cannot be opened here. Save a copy without the password, then add that.' };
+  function why(code, pdf) { return WHY[code === 'locked' && pdf ? 'password' : code] || WHY.failed; }
   window.onAdded = function (r) { // r.show: the person is waiting for these books, so go to them. r.open: one book that was opened from another app.
     onLibrary(); if (r.show) closeCard();
     if (r.show && r.ok.length && !(r.open && book && book.id === r.ok[0])) {
@@ -172,7 +174,7 @@
       look(false); setHearting(false); pickShelf('here'); $('library').scrollTop = 0;
       var b = r.open && books.filter(function (x) { return x.id === r.ok[0]; })[0]; if (b) openBook(b);
     }
-    if (r.bad.length) card({ text: r.bad.slice(0, 4).map(function (x) { return x.code === 'no_picker' ? 'This device has no file picker. Share a book from another app instead.' : (x.name ? '\u201c' + x.name + '\u201d' : 'That file') + (WHY[x.code] || WHY.failed); }).join('\n') + (r.bad.length > 4 ? '\nAnd ' + (r.bad.length - 4) + ' more.' : '') });
+    if (r.bad.length) card({ text: r.bad.slice(0, 4).map(function (x) { return x.code === 'no_picker' ? 'This device has no file picker. Share a book from another app instead.' : (x.name ? '\u201c' + x.name + '\u201d' : 'That file') + why(x.code, /\.pdf$/i.test(x.name)); }).join('\n') + (r.bad.length > 4 ? '\nAnd ' + (r.bad.length - 4) + ' more.' : '') });
   };
 
   // A link to a book, tapped in a browser or shared from any app. It is empty when the shared text had none.
@@ -296,6 +298,7 @@
 
   // ---------------------------------------------------------------- opening a book
   var book = null, meta, chap = -1, page = 0, pages = 1, W, tallAt, H, colW, total, before, cache = {}, token = 0, busy = false, chars = 0, anchor = null, broken = false;
+  var pdf = false; // A PDF is open. pdf.js shows it, and here it is a book with one part of one page for each of its pages.
 
   // Right after the start hyphen.js may still be loading. A chapter gets its hyphens once, when it is drawn, so a book waits for it.
   var soon = null;
@@ -308,24 +311,40 @@
   window.addEventListener('load', function () { setTimeout(openSoon, 0); });
   function openBook(b) {
     closeCard();
-    if (early()) { soon = { id: b.id, shelf: shelf, looking: looking }; $('note').textContent = 'Opening\u2026'; return; }
+    if (b.kind === 'pdf' ? !window.Pdf : early()) { soon = { id: b.id, shelf: shelf, looking: looking }; $('note').textContent = 'Opening\u2026'; return; }
     soon = null;
+    if (b.kind === 'pdf') { // pdf.js calls pdfPages or pdfFailed when the answer is there.
+      if (Pdf.open(b.id)) { enter(b, { spine: [], toc: [] }); pdf = busy = true; } else card({ text: 'That book could not be opened.' });
+      return;
+    }
     var t0 = performance.now(), data;
     try { data = JSON.parse(Native.open(b.id)); } catch (e) { card({ text: 'That book could not be opened.' }); return; }
+    enter(b, data);
+    var p = remember(b); controls();
+    show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
+  }
+  function enter(b, data) {
     book = b; meta = data; cache = {}; chap = -1;
     before = [0]; data.spine.forEach(function (s, i) { before.push(before[i] + s.n); }); total = before[data.spine.length];
     data.index = Object.create(null); data.spine.forEach(function (s, i) { if (!(s.p in data.index)) data.index[s.p] = i; });
     $('about').hidden = $('library').hidden = true; $('reader').hidden = false; $('c').lang = /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(data.lang || '') ? data.lang : 'en'; $('name').textContent = b.title;
     $('c').textContent = ''; $('left').textContent = $('pct').textContent = '';
     $('q').blur(); chrome(false); touched(); Native.fullScreen();
+  }
+  function remember(b) { // Its place, or the start. From now on it counts as opened.
     var p = places[b.id] || { s: 0, o: 0 };
     if (!places[b.id]) { // When there is no room for one more book, the place that was not used for the longest time goes, but never one with bookmarks or highlights.
       var ids = Object.keys(places); if (ids.length >= Backup.BOOKS) { var old = ids.filter(function (k) { return !(places[k].marks || []).length && !(places[k].hl || []).length; }).sort(function (x, y) { return places[x].n - places[y].n; })[0]; if (old) delete places[old]; }
     }
-    places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
-    show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
+    places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; return p;
   }
-  function closeBook() { save(); closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function pdfPages(n) { // The first page is 0%, the last is 100%, and one alone is 100%.
+    before = []; total = Math.max(1, n - 1); for (var i = 0; i < n; i++) { meta.spine.push({ n: 0 }); before.push(n > 1 ? i : 1); }
+    busy = false; var p = remember(book); controls(); show(Math.min(p.s, n - 1), {});
+  }
+  function pdfFailed(code) { var b = book; closeBook(); card({ text: '\u201c' + b.title + '\u201d' + why(code, true) }); }
+  function pdfBroken(on) { if (on !== broken) { broken = on; save(); } } // A page that cannot be shown must not finish the book.
+  function closeBook() { save(); if (pdf) Pdf.close(); pdf = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -464,6 +483,7 @@
   function faces(f) { return Promise.all(['', 'italic ', 'bold '].map(function (k) { return document.fonts.load(k + '19px ' + f).catch(function () { console.log('font failed ' + k + f); }); })); }
   function show(i, at) {
     if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
+    if (pdf) { chap = i; page = 0; pages = 1; anchor = null; broken = false; label(); Pdf.show(i, at.last); saveSoon(); return Promise.resolve(); }
     save(); // The last page turns may still wait to be saved.
     var my = ++token; busy = true;
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
@@ -532,7 +552,7 @@
   }
   function progress() { return Math.min(1, (before[chap] + meta.spine[chap].n * (pages > 1 ? page / (pages - 1) : 1)) / total); }
   function chapterName(at) {
-    if (at == null) at = chap;
+    if (at == null) at = chap; if (pdf) return 'Page ' + (at + 1);
     var best = null;
     meta.toc.forEach(function (t) { var i = meta.index[t.p]; if (i != null && i <= at && (!best || i > meta.index[best.p])) best = t; });
     return best ? best.t : 'Start';
@@ -540,8 +560,8 @@
   function label() {
     var pct = Math.floor(progress() * 100) + '%', mins = Math.round(chars * (pages - 1 - page) / pages / CHARS_PER_MIN);
     $('pct').textContent = $('pct2').textContent = pct;
-    $('left').textContent = page === pages - 1 ? 'Last page in chapter' : mins < 1 ? 'Under a minute left in chapter' : mins + ' min left in chapter';
-    $('where').textContent = chapterName(); $('seek').value = progress() * 1000;
+    $('left').textContent = pdf ? chapterName() + ' of ' + meta.spine.length : page === pages - 1 ? 'Last page in chapter' : mins < 1 ? 'Under a minute left in chapter' : mins + ' min left in chapter';
+    $('where').textContent = pdf ? $('left').textContent : chapterName(); $('seek').value = progress() * $('seek').max;
     var marked = markAt() >= 0; $('mark').className = marked ? 'on' : ''; $('mark').setAttribute('aria-pressed', marked);
   }
   var saveTimer;
@@ -550,8 +570,10 @@
     var p = places[book.id], at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
     p.done = !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
   };
-  function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+  function step(p) { anchor = null; go(p, true); saveSoon(); }
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   function turn(d) {
+    if (pdf) return Pdf.turn(d);
     if (busy) return;
     if (page + d >= 0 && page + d < pages) { step(page + d); return; }
     var i = chap + d; if (i < 0 || i >= meta.spine.length) return;
@@ -640,7 +662,7 @@
   // ---------------------------------------------------------------- touch
   var sx, sy, st;
   $('view').parentNode.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); held = false; clearTimeout(holdTimer);
-    if (busy || picking || !$('sheet').hidden || e.touches.length > 1 || e.target.closest('.chrome,.panel,#pick')) return;
+    if (busy || picking || !$('sheet').hidden || e.touches.length > 1 || e.target.closest('.chrome,.panel,#pick,#pdf')) return;
     holdTimer = setTimeout(function () { startPick(sx, sy); }, 450); }, { passive: true });
   $('reader').addEventListener('touchmove', function (e) {
     var x = e.touches[0].clientX, y = e.touches[0].clientY;
@@ -648,7 +670,7 @@
   }, { passive: true });
   $('reader').addEventListener('touchcancel', function () { clearTimeout(holdTimer); if (held && picking) offerPick(sy); });
   $('reader').addEventListener('click', function (e) {
-    if (e.target.closest('.chrome,.panel,#pick')) return;
+    if (e.target.closest('.chrome,.panel,#pick,#pdf')) return;
     if (held) { held = false; return; }
     if (picking) return endPick();
     if (!$('sheet').hidden) return chrome(false);
@@ -659,7 +681,7 @@
   $('reader').addEventListener('touchend', function (e) {
     clearTimeout(holdTimer);
     if (held && picking) return offerPick(e.changedTouches[0].clientY);
-    if (picking || e.target.closest('.chrome,.panel,#pick')) return;
+    if (picking || e.target.closest('.chrome,.panel,#pick,#pdf')) return;
     var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - st < 900) { chrome(false); turn(dx < 0 ? 1 : -1); }
   });
@@ -681,7 +703,7 @@
   }
 
   // The keyboard of the search also makes the page lower. The text waits until the search is closed.
-  function fit() { if (book && !busy && moved() && $('hunt').hidden) reflow(); }
+  function fit() { if (pdf) return Pdf.fit(); if (book && !busy && moved() && $('hunt').hidden) reflow(); }
   window.addEventListener('resize', function () { if (book) return fit(); if (columns()) drawLibrary(); });
 
   // ---------------------------------------------------------------- controls
@@ -700,7 +722,7 @@
   };
   $('home').onclick = closeBook;
   $('prev').onclick = function () { turn(-1); tell(); }; $('next').onclick = function () { turn(1); tell(); }; $('show').onclick = function (e) { e.stopPropagation(); chrome(true); $('home').focus(); };
-  function tell() { setTimeout(function () { if (book && !busy) speak(chapterName() + ', ' + $('pct').textContent + ', page ' + (page + 1) + ' of ' + pages + ' in this chapter'); }, 500); }
+  function tell() { setTimeout(function () { if (book && !busy) speak(chapterName() + ', ' + $('pct').textContent + (pdf ? ' of the book' : ', page ' + (page + 1) + ' of ' + pages + ' in this chapter')); }, 500); }
   function controls() { $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); }
   function resize(n) { n = Math.max(15, Math.min(27, n)); if (n === set.size || busy) return controls(); set.size = n; put('settings', set); controls(); reflow(); }
   $('smaller').onclick = function () { resize(+$('size').value - 1); }; $('larger').onclick = function () { resize(+$('size').value + 1); };
@@ -709,7 +731,7 @@
   $('fonts').onclick = function (e) { var f = e.target.getAttribute('data-f'); if (!f || busy) return; save(); var my = ++token; busy = true; faces(f).then(function () { if (my !== token) return; busy = false; set.font = f; put('settings', set); controls(); reflow(); }); };
   // Auto uses the room-light sensor. The gap between the two levels stops it from flickering back and forth.
   var dark = get('night', false), nightTimer = 0;
-  function paint() { var n = set.theme === 'night' || (set.theme === 'auto' && dark); document.documentElement.className = n ? 'night' : ''; if (n !== get('night', false)) put('night', n); }
+  function paint() { var n = set.theme === 'night' || (set.theme === 'auto' && dark); document.documentElement.className = n ? 'night' : ''; if (pdf) Pdf.paint(); if (n !== get('night', false)) put('night', n); }
   // The sensor speaks only when the light changes, so wait with a timer, not for a second reading.
   window.onLight = function (lux) {
     var want = lux < 6 ? true : lux > 20 ? false : dark;
@@ -721,7 +743,7 @@
   function light() { Native.light(set.bright, set.warm); }
   $('bright').oninput = function () { set.bright = this.value / 100; light(); }; $('warm').oninput = function () { set.warm = this.value / 100; light(); };
   $('bright').onchange = $('warm').onchange = function () { put('settings', set); };
-  $('seek').onchange = function () { var t = this.value / 1000 * total, i = 0; while (i < meta.spine.length - 1 && before[i + 1] <= t) i++; show(i, { part: (t - before[i]) / meta.spine[i].n }); };
+  $('seek').onchange = function () { if (pdf) { if (!busy) show(+this.value, {}); return; } var t = this.value / 1000 * total, i = 0; while (i < meta.spine.length - 1 && before[i + 1] <= t) i++; show(i, { part: (t - before[i]) / meta.spine[i].n }); };
 
   // A bookmark is matched by its place in the text or by its picture, because page counts change.
   function onPage(m) { return find({ offset: m.o, pic: m.k }) === page; }
@@ -738,13 +760,14 @@
     m.sort(function (a, b) { return a.p - b.p; }); put('places', places); label();
   };
   $('contents').onclick = function () {
+    if (pdf && busy) return; // It is still opening.
     var f = document.createDocumentFragment(), marks = places[book.id].marks, here = chapterName(), on;
     function row(t, side, depth, fn) { var b = el('button'); b.appendChild(el('span', '', t)); if (side) b.appendChild(el('em', '', side)); b.style.paddingLeft = Math.min(depth, 3) * 18 + 'px'; b.onclick = function () { $('toc').hidden = true; chrome(false); fn(); }; f.appendChild(b); return b; }
     var hl = places[book.id].hl;
     if (hl.length) { f.appendChild(el('h2', '', 'Highlights')); hl.forEach(function (h, i) { row(h.t.length > 140 ? h.t.slice(0, 140) + '\u2026' : h.t, Math.floor(h.p * 100) + '%', 0, function () { show(h.s, { hl: i }); }); }); if (!marks.length) f.appendChild(el('h2', '', 'Chapters')); }
-    if (marks.length) { f.appendChild(el('h2', '', 'Bookmarks')); marks.forEach(function (m) { row(m.t, Math.floor(m.p * 100) + '%', 0, function () { show(m.s, { offset: m.o, pic: m.k }); }); }); f.appendChild(el('h2', '', 'Chapters')); }
+    if (marks.length) { f.appendChild(el('h2', '', 'Bookmarks')); marks.forEach(function (m) { row(m.t, Math.floor(m.p * 100) + '%', 0, function () { show(m.s, { offset: m.o, pic: m.k }); }); }); if (!pdf) f.appendChild(el('h2', '', 'Chapters')); }
     meta.toc.forEach(function (t) { var i = meta.index[t.p]; if (i == null) return; var b = row(t.t, '', t.d, function () { show(i, t.f ? { id: plainId(t.f) } : { offset: 0 }); }); if (!on && t.t === here) { on = b; b.className = 'on'; } });
-    if (!f.childNodes.length) f.appendChild(el('h2', '', 'This book has no contents list.'));
+    if (!f.childNodes.length) f.appendChild(el('h2', '', pdf ? 'No bookmarks yet. Tap the ribbon at the top to mark a page.' : 'This book has no contents list.'));
     $('list').textContent = ''; $('list').appendChild(f); $('toc').hidden = false; $('closetoc').focus(); if (on) on.scrollIntoView();
   };
   $('closetoc').onclick = function () { $('toc').hidden = true; $('contents').focus(); };
@@ -785,8 +808,8 @@
     card({ text: (n.places + n.marks + n.hl + n.favs ? 'Restored: ' + some(n.places, 'place') + ', ' + some(n.marks, 'bookmark') + ', ' + some(n.hl, 'highlight') + ' and ' + some(n.favs, 'favorite') + ' were added.' : m.skipped ? 'Nothing was added.' : 'Everything in this backup was already here.') + (m.skipped ? ' ' + some(m.skipped, 'item') + ' did not fit. A book holds at most ' + Backup.MARKS + ' bookmarks and ' + Backup.HIGHLIGHTS + ' highlights.' : '') });
   }
 
-  // What online.js builds with. onTablet(b) finds the copy here of a book from elsewhere.
-  window.Shelf = { $: $, el: el, get: get, put: put, tile: tile, cover: cover, status: status, card: card, closeCard: closeCard, awake: awake, speak: speak, licenses: licenses, openBook: openBook, drawLibrary: drawLibrary,
+  // What online.js and pdf.js build with. onTablet(b) finds the copy here of a book from elsewhere.
+  window.Shelf = { $: $, el: el, get: get, put: put, tile: tile, cover: cover, status: status, card: card, closeCard: closeCard, awake: awake, speak: speak, licenses: licenses, openBook: openBook, drawLibrary: drawLibrary, show: show, chrome: chrome, pdfPages: pdfPages, pdfFailed: pdfFailed, pdfBroken: pdfBroken,
     books: function () { return books; }, onTablet: sameBook, picking: function () { return hearting; }, tab: function () { return shelf; } };
 
   // For tests.

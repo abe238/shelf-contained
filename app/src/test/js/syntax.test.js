@@ -17,6 +17,6 @@ const all = [['a.js', 'const x = 1;'], ['a.js', 'f(() => 1)'], ['a.js', 'a?.b'],
 const fine = [['a.js', "var a = 'let it => be'; // const\nvar r = /=>`/g, b = a ? .5 : 1; s.replace(/'/g, '`')"], ['a.css', '/* gap: */ .a{max-width:calc(1px + 2px)}']];
 for (const [n, t] of all) if (!find(n, t).length) { console.log('the check misses: ' + t); process.exit(1); }
 for (const [n, t] of fine) if (find(n, t).length) { console.log('the check is wrong about: ' + t); process.exit(1); }
-const bad = ['app.js', 'online.js', 'backup.js', 'app.css'].reduce((a, f) => a.concat(find(f, fs.readFileSync(dir + f, 'utf8'))), []);
+const bad = ['app.js', 'online.js', 'pdf.js', 'backup.js', 'app.css'].reduce((a, f) => a.concat(find(f, fs.readFileSync(dir + f, 'utf8'))), []);
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 console.log('syntax.test.js: ok');
