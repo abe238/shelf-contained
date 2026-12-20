@@ -194,24 +194,24 @@ public final class PdfTest extends Activity {
         int pid = p.link().pid, wrong = 0;
         int[] here = null, there = null;
         List<Long> ms = new ArrayList<>();
-        for (int i = 0; i <= 300; i++) {
-            Got g = shown(p, i);
+        for (int i = 0; i <= 900; i++) {  // Pages 0 to 300, and then twice again.
+            Got g = shown(p, i % 301);
             ms.add(g.ms);
-            if (g.code != 0 || number(g) != i) wrong++;
+            if (g.code != 0 || number(g) != i % 301) wrong++;
             g.rgba = null;
-            if (i == 50 || i == 150 || i == 300) {
+            if (i == 50 || i % 150 == 0 && i > 0) {
                 Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc();
                 int[] a = PdfHooks.stats(), b = stats(p);
                 say("turn " + i + " app files " + a[0] + " KB " + a[1] + " threads " + a[2] + " | service files " + b[0] + " KB " + b[1] + " threads " + b[2]);
-                if (i == 50) { here = a; there = b; }
-                if (i == 300) {
+                if (i == 450) { here = a; there = b; }  // The service keeps a little of each new page, so only pages seen before can show a leak.
+                if (i == 900) {
                     check("descriptors stay flat", a[0] <= here[0] + 3 && b[0] <= there[0] + 3, a[0] - here[0] + " and " + (b[0] - there[0]) + " more");
-                    check("memory stays flat", a[1] <= here[1] + 8192 && b[1] <= there[1] + 8192, a[1] - here[1] + " and " + (b[1] - there[1]) + " KB more");
+                    check("memory stays flat", a[1] <= here[1] + 1024 && b[1] <= there[1] + 1024, a[1] - here[1] + " and " + (b[1] - there[1]) + " KB more");
                 }
             }
         }
         Collections.sort(ms);
-        check("300 turns show the right page", wrong == 0, wrong + " wrong, " + ms.get(150) + " ms middle, " + ms.get(300) + " worst");
+        check("900 turns show the right page", wrong == 0, wrong + " wrong, " + ms.get(450) + " ms middle, " + ms.get(900) + " worst");
         check("from one process", p.link().pid == pid, pid);
         p.close();
     }

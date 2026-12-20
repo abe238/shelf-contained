@@ -1,7 +1,9 @@
 #!/bin/bash
 # Runs the PDF test screen of the debug app on one device, and checks from outside that the processes it ended are gone.
 # Run: tools/pdf-test.sh SERIAL [tests with commas, or all] [more arguments for "am start", such as --es file novel.pdf --ei turns 100]
-# The debug app must be on the device already. A file for "web" goes to files/pdftest in the app's folder (adb shell run-as).
+# The debug app must be on the device already. It has the name of the real app: if Android refuses it because of its signature, do NOT
+# remove the app that is there, or its books and places are gone. This script stops the app and empties the log of the device.
+# A file of your own: adb push x.pdf /data/local/tmp/ && adb shell run-as io.github.abe238.reader cp /data/local/tmp/x.pdf files/pdftest/
 [ $# -ge 1 ] || { echo "usage: tools/pdf-test.sh SERIAL [tests] [am arguments]" >&2; exit 2; }
 serial="$1"; run="${2:-all}"; shift; [ $# -gt 0 ] && shift
 app=io.github.abe238.reader
