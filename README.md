@@ -75,12 +75,15 @@ Comfortable in a terminal? See [Build from the command line](#build).
 
 ## What it reads
 
+**EPUB today. MOBI (DRM-free) coming in version 1.1.**
+
 | Format | Works |
 | --- | --- |
 | EPUB without copy protection | Yes |
 | EPUB with copy protection | No |
 | PDF | No |
-| MOBI, AZW and other formats | No |
+| MOBI without copy protection | Coming in version 1.1 |
+| AZW and other formats | No |
 
 ## Adding a book
 
