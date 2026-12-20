@@ -270,6 +270,16 @@ function standIn() {
     await js('window.idleMs = 0'); await at(450, 400); same(await stays(), true, 'a touch keeps it on again'); await js('while (back()); 1'); same(await stays(), false, 'closing the book ends it');
     await js(`onLink('https://books.example/c.epub')`); same(await stays(), true, 'a book that is coming keeps it on'); await tap(tabOf('here')); await tap(`document.querySelector('#grid .book')`); await idle(); await answer({ state: 'error', code: 'reading', message: 'x' }); same(await stays(), true, 'reading still keeps it on'); await js('while (back()); 1'); same(await stays(), false, 'and then nothing does');
     await js(`onLink('https://books.example/c.epub')`); await answer({ state: 'error', code: 'no_answer', message: 'Cut off.' }); same(await stays(), false, 'nor after a link that failed'); await js('back()');
+    // The switch "Keep the screen on": off keeps what is above, on holds the screen for as long as a book is open.
+    await js(`localStorage.removeItem('s:settings')`); await load(); await tap(`document.querySelector('#grid .book')`); await idle(); await at(240, 400);
+    same(await js(`${id('stayon')}.getAttribute('aria-pressed')`), 'false', 'the switch is off at first'); same(await js(`localStorage['s:settings'] || ''`), '', 'and nothing is stored');
+    await tap(id('stayon')); same(await js(`${id('stayon')}.getAttribute('aria-pressed')`), 'true', 'it turns on'); same(await js(`JSON.parse(localStorage['s:settings']).awake`), true, 'and is stored');
+    await js('window.idleMs = 200'); await nap(500); same(await stays(), true, 'no touch for a while and the screen is still held'); await js('while (back()); 1'); same(await stays(), false, 'closing the book lets it go');
+    await tap(`document.querySelector('#grid .book')`); await idle(); same(await stays(), true, 'a book that opens holds the screen at once'); await js('while (back()); 1');
+    await load(); await js('window.idleMs = 200'); await tap(`document.querySelector('#grid .book')`); await idle(); await nap(500); same(await stays(), true, 'after a restart it is still on'); await at(240, 400); same(await js(`${id('stayon')}.getAttribute('aria-pressed')`), 'true', 'and shows on');
+    await tap(id('stayon')); same(await js(`JSON.parse(localStorage['s:settings']).awake`), false, 'turned off and stored'); same(await stays(), true, 'the screen is held until the quiet time ends'); await nap(500); same(await stays(), false, 'and then it goes, as before'); await js('while (back()); 1');
+    await js(`localStorage['s:settings'] = '{"awake":"yes","size":22}'`); await load(); await tap(`document.querySelector('#grid .book')`); await idle(); await at(240, 400); same(await js(`${id('stayon')}.getAttribute('aria-pressed')`), 'false', 'a damaged value means off'); await js('while (back()); 1');
+    await js(`localStorage.removeItem('s:settings')`); await load();
 
     // ---- editions, and what a screen reader hears
     await tap(tabOf('free')); await js(`document.querySelector('#free input').value = 'alice'; document.querySelector('#free form').onsubmit(new Event('x'))`); await answer(feed('Books', [entry('book', 'Alice', [], { id: 'x', num: '11' }), entry('book', 'Looking', [], { id: 'y', num: '12' }), entry('book', 'Nobody', [], { id: 'z', num: '' })], 'g2', true));

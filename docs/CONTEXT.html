@@ -148,7 +148,7 @@ net/Online ─&gt; net/Fetcher (the only class that connects) ─&gt; net/Opds �
 <ul>
 <li><code>places</code>: for each book id <code>{s, o, k, p, n, done, marks, hl}</code>. <code>s</code> chapter number, <code>o</code> character offset in the chapter, <code>k</code> picture number on a page without text (or -1), <code>p</code> part read (0 to 1), <code>n</code> when the book was last opened, <code>marks</code> bookmarks <code>{s, o, k, p, t}</code>, <code>hl</code> highlights <code>{s, a, b, p, t}</code>. A place stays when its book is removed.</li>
 <li><code>favs</code>: <code>[{id, title, author, t}]</code>, kept when the book is not on the device. The id is a book id, or <code>net </code> plus title, a line break and author for a favorite picked in a catalog.</li>
-<li><code>settings</code>: <code>size, font, theme, bright, warm, sort</code>.</li>
+<li><code>settings</code>: <code>size, font, theme, bright, warm, sort, awake</code>.</li>
 <li><code>night</code> (true or false) is the last color the page had. Automatic colors start from it, and Java paints the window with it. <code>first</code> is the list of books on the first screen, for a fast start.</li>
 </ul>
 <p>Highlight offsets <code>a</code> and <code>b</code> leave out the soft hyphens the app adds. Every stored offset leaves them out. Book servers, approved hosts and the Offline switch are in a second preferences file, <code>net</code>. Android's own backup is off.</p>
@@ -209,7 +209,7 @@ tools/sample.sh                             # builds the sample book again
     { "id": "3f9a1c0b7d2e4a68", "title": "The Salt Road", "author": "Ines Calder", "t": 1797465600000 },
     { "id": "net A Map of Quiet\nTom Arkwright", "title": "A Map of Quiet", "author": "Tom Arkwright", "t": 1797465700000 }
   ],
-  "settings": { "size": 19, "font": "literata", "theme": "auto", "bright": -1, "warm": 0.2, "sort": "recent" },
+  "settings": { "size": 19, "font": "literata", "theme": "auto", "bright": -1, "warm": 0.2, "sort": "recent", "awake": false },
   "books": [{ "id": "3f9a1c0b7d2e4a68", "title": "The Salt Road", "author": "Ines Calder" }]
 }</pre>
 <div class="wide"><table>
@@ -227,7 +227,7 @@ tools/sample.sh                             # builds the sample book again
 <tr><td><code>marks</code></td><td>List, at most 500 for a book. <code>t</code> is text, cut to 200 characters.</td><td rowspan="2">Wrong type: an empty list. Items past the limit are left out.</td></tr>
 <tr><td><code>hl</code></td><td>List, at most 2,000 for a book. <code>t</code> is text, cut to 500 characters.</td></tr>
 <tr><td><code>favs</code></td><td>A list, at most 5,000. <code>id</code> is a book id, or text of 5 to 610 characters that starts with <code>net </code>. <code>title</code> is text of 1 to 300 characters, <code>author</code> of 0 to 300.</td><td>Wrong type: the file is refused. A wrong item is left out.</td></tr>
-<tr><td><code>settings</code></td><td>An object. <code>size</code> whole number 15 to 27. <code>font</code> literata, newsreader or vollkorn. <code>theme</code> day, night or auto. <code>bright</code> -1 or 0 to 1. <code>warm</code> 0 to 1. <code>sort</code> recent, title or author.</td><td>Wrong type: the file is refused. A wrong or missing field is left out, and the app uses its usual value.</td></tr>
+<tr><td><code>settings</code></td><td>An object. <code>size</code> whole number 15 to 27. <code>font</code> literata, newsreader or vollkorn. <code>theme</code> day, night or auto. <code>bright</code> -1 or 0 to 1. <code>warm</code> 0 to 1. <code>sort</code> recent, title or author. <code>awake</code> true or false: keep the screen on the whole time a book is open.</td><td>Wrong type: the file is refused. A wrong or missing field is left out, and the app uses its usual value.</td></tr>
 <tr><td><code>books</code></td><td>List, at most 5,000, of <code>{id, title, author}</code> for the books that were on the shelf. Only counted for the message.</td><td>Treated as an empty list.</td></tr>
 </table></div>
 <p>A field with another name is ignored and never copied. Only the names above are read, one by one, so a key like <code>__proto__</code> has no effect. The same rules check the stored values when the app starts.</p>
