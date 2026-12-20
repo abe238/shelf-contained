@@ -34,7 +34,7 @@ import java.util.zip.ZipOutputStream;
  */
 final class Mobi implements Closeable {
     static final int MAX_TEXT = 32 << 20;
-    private static final int NONE = -1, PART = 60000, MAX_UNPACKED = 1 << 16, MAX_ENTRIES = 50000, MAX_TARGETS = 100000, MAX_PARTS = 15000;
+    private static final int NONE = -1, PART = 60000, MAX_UNPACKED = 1 << 16, MAX_ENTRIES = 50000, MAX_TARGETS = 100000, MAX_PARTS = 15000, MAX_WORK = 88 << 20;
 
     private final RandomAccessFile in;
     private final int[] at;         // Where each record starts, and the end of the file.
@@ -103,7 +103,7 @@ final class Mobi implements Closeable {
             first = record(0);
             if (first.length < 16) throw new IOException("no header");
             mobi = tag(h, 60, "BOOKMOBI") && first.length >= 132 && tag(first, 16, "MOBI");
-            if (u16(first, 12) != 0) throw new Book.Protected();
+            if (tag(h, 60, "BOOKMOBI") && u16(first, 12) != 0) throw new Book.Protected();  // The plain kind keeps the reading place there.
             images = mobi ? u32(first, 108) : NONE;
             palmName = new String(h, 0, 32, StandardCharsets.ISO_8859_1).replaceAll("(?s)\0.*", "").replace('_', ' ');
             int half = NONE;
@@ -121,7 +121,7 @@ final class Mobi implements Closeable {
     private void use(int from) throws IOException {
         base = from;
         head = from == 0 ? first : record(from);
-        if (u16(head, 12) != 0) throw new Book.Protected();
+        if (mobi && u16(head, 12) != 0) throw new Book.Protected();
         kf8 = mobi && u32(head, 36) >= 8;
         enc = mobi && u32(head, 28) == 65001 ? StandardCharsets.UTF_8 : Charset.forName("windows-1252");
         raw = new byte[0];
@@ -203,6 +203,7 @@ final class Mobi implements Closeable {
             else if (pack == 2) unpack(d, n);
             else huff.unpack(d, n);
         }
+        if (base + count + 2 == at.length && size < u32(head, 4)) throw new IOException("cut off");  // Nothing follows the text, so only its length can tell.
         if (size > 4 && tag(raw, 0, "%MOP")) throw new Epub.NotEpub("pages of a PDF");
         if (kf8) assemble();
         else {
@@ -211,6 +212,7 @@ final class Mobi implements Closeable {
         }
         if (parts.isEmpty()) throw new IOException("no readable text");
         if (parts.size() > MAX_PARTS) throw new Book.TooBig("parts");
+        for (int[] p : parts) if (raw.length + 8L * (p[1] - p[0]) > MAX_WORK) throw new Book.TooBig("chapter");  // Two bytes a letter, as a String, a builder, and the builder when it grows.
         find();
     }
 
@@ -318,9 +320,14 @@ final class Mobi implements Closeable {
         }
     }
 
-    private static final Pattern MARKUP = Pattern.compile("(?i)<(html|body|p|br|div)\\b");
+    private static final Pattern MARKUP = Pattern.compile("(?i)<(?:(html|body)|p|br|div)\\b");
 
-    private boolean marked() { return MARKUP.matcher(new String(raw, 0, Math.min(size, 1 << 16), StandardCharsets.ISO_8859_1)).find(); }
+    /** A text about HTML can hold a tag or two, so a few are not enough. */
+    private boolean marked() {
+        Matcher m = MARKUP.matcher(new String(raw, 0, Math.min(size, 1 << 16), StandardCharsets.ISO_8859_1));
+        for (int n = 0; m.find(); ) if (m.group(1) != null || ++n == 5) return true;
+        return false;
+    }
 
     /** Plain text: a line is a paragraph. */
     private void paragraphs() throws IOException {
@@ -365,13 +372,14 @@ final class Mobi implements Closeable {
     /** The older kind marks page breaks. A very long stretch is also cut, so that the tablet never lays out a whole book at once. */
     private void cut() {
         int from = 0;
-        boolean worth = false, tag = false;  // Is there anything to see since the last cut?
+        boolean worth = false, tag = false, title = false;  // Is there anything to see since the last cut?
         int tables = 0;
         for (int i = 0; i < size; i++) {
             byte c = raw[i];
             if (c == '>') { tag = false; continue; }
-            if (c != '<') { if (!tag && c > ' ' || c < 0) worth = true; continue; }
+            if (c != '<') { if (!title && (!tag && c > ' ' || c < 0)) worth = true; continue; }
             tag = true;
+            title = here(i + 1, "title");
             boolean stop = here(i + 1, "mbp:pagebreak");
             if (here(i + 1, "table")) tables++; else if (here(i + 1, "/table") && tables > 0) tables--;
             if (worth && (stop || i - from > PART && tables == 0 && block(i) || i - from > 8 * PART)) {
@@ -421,6 +429,7 @@ final class Mobi implements Closeable {
             if (end > start) parts.add(new int[] { start, end });
             w = end;
         }
+        if (w < text && !Book.clean(Book.plain(bytes(new int[] { w, Math.min(text, w + PART) }))).isEmpty()) throw new IOException("text without a chapter");
         size = w;
     }
 
@@ -504,6 +513,8 @@ final class Mobi implements Closeable {
         EMBED = Pattern.compile("kindle:embed:([0-9A-V]{4})(?:\\?mime=[A-Za-z0-9/+.-]*)?"),
         FLOW = Pattern.compile("kindle:flow:([0-9A-V]{4})(?:\\?mime=([A-Za-z0-9/+.-]*))?"),
         ALIGN = Pattern.compile("(?i)\\salign\\s*=\\s*[\"']?(center|right)\\b[\"']?"),
+        SRC = Pattern.compile("(?i)\\ssrc\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)"),
+        DRAWN = Pattern.compile("(?i)<(?:\\w+:)?(path|text|line|rect|circle|ellipse|poly\\w+|use)\\b"),
         CLOSE = Pattern.compile("(?i)</(p|div|h[1-6]|li|td|th|blockquote)\\s*>|<br\\s*/?>"),
         AID = Pattern.compile("\\said=\"[0-9A-V]{1,8}\"");
 
@@ -520,12 +531,31 @@ final class Mobi implements Closeable {
 
     private interface Tags { String tag(String t); }
 
+    private int strays;  // Quotes that never end. After many of them quotes are ignored, or a hostile book takes hours.
+
+    /** The place after the tag that starts here, or 0. A quoted value can hold the sign that ends a tag. */
+    private int tagEnd(String s, int i) {
+        if (strays < 1000) {
+            char quote = 0;
+            boolean value = false;
+            for (int k = i + 1, n = Math.min(s.length(), i + PART); k < n; k++) {
+                char c = s.charAt(k);
+                if (quote != 0) { if (c == quote) { quote = 0; value = false; } continue; }
+                if (c == '>') return k + 1;
+                if (value && (c == '"' || c == '\'')) quote = c;
+                if (c > ' ') value = c == '=';
+            }
+            strays++;
+        }
+        return s.indexOf('>', i) + 1;
+    }
+
     /** Hands over each tag, and keeps what comes back. Words that only look like a link stay as they are. */
-    private static String tags(String s, Tags to) {
+    private String tags(String s, Tags to) {
         StringBuilder b = new StringBuilder(s.length() + 256);
         int from = 0;
         for (int i = s.indexOf('<'); i >= 0; i = s.indexOf('<', from)) {
-            int z = s.indexOf('>', i) + 1;
+            int z = tagEnd(s, i);
             if (z == 0) break;
             b.append(s, from, i).append(to.tag(s.substring(i, z)));
             from = z;
@@ -577,6 +607,8 @@ final class Mobi implements Closeable {
 
     private static final Pattern TOC = Pattern.compile("(?i)\\btype\\s*=\\s*[\"']?toc\\b");
 
+    private static final Pattern BREAK = Pattern.compile("(?i)<mbp:pagebreak");
+
     /** Older books have only a page with the contents. Its links become the list. */
     private void guide() {
         final int[] page = { NONE };
@@ -586,13 +618,17 @@ final class Mobi implements Closeable {
             return "";
         });
         if (page[0] < 0 || page[0] >= size) return;
-        int[] p = parts.get(partOf(page[0]));
-        String s = bytes(new int[] { page[0], p[1] });
-        for (int i = s.indexOf("<a"); i >= 0 && toc.size() < 2000; i = s.indexOf("<a", i + 2)) {
-            int z = s.indexOf('>', i), e = s.indexOf("</a", i);
+        String s = bytes(new int[] { page[0], Math.min(size, page[0] + 8 * PART) });  // A long list can go on in the next part.
+        Matcher stop = BREAK.matcher(s);
+        if (stop.find(Math.min(1, s.length()))) s = s.substring(0, stop.start());
+        String low = s.toLowerCase(Locale.ROOT);
+        if (low.length() != s.length()) return;
+        for (int i = low.indexOf("<a "), e; i >= 0 && toc.size() < 2000; i = low.indexOf("<a ", e)) {
+            int z = tagEnd(s, i) - 1;
+            e = low.indexOf("</a", i);
             if (z < 0 || e < z) break;
             Matcher m = link(s.substring(i, z));
-            String name = Book.clean(Book.plain(new String(s.substring(z + 1, e).getBytes(StandardCharsets.ISO_8859_1), enc)));
+            String name = Book.clean(Book.plain(letters(new String(s.substring(z + 1, e).getBytes(StandardCharsets.ISO_8859_1), enc))));
             if (m.find() && target(m) < size && !name.isEmpty()) { toc.add(new int[] { target(m), 0 }); names.add(name); }
         }
     }
@@ -633,6 +669,7 @@ final class Mobi implements Closeable {
             if (m.find()) { m.appendReplacement(b, href(target(m))); t = m.appendTail(b).toString(); }
             m = IMAGE.matcher(t);
             if (m.find() && picture(Integer.parseInt(m.group(1))).isEmpty()) return "";  // No picture there. The reader would show a broken one.
+            if (m.find(0)) { t = SRC.matcher(t).replaceAll(""); m = IMAGE.matcher(t); }
             if (m.find(0)) t = new StringBuilder(t).replace(m.start(), m.end(), "src=\"" + picture(Integer.parseInt(m.group(1))) + "\"").toString();
             return ALIGN.matcher(t).replaceFirst(" style=\"text-align:$1\"");
         }
@@ -646,10 +683,16 @@ final class Mobi implements Closeable {
         while (m.find()) {
             int n = Integer.parseInt(m.group(1), 32);
             String to = "flow/" + n + ".css";
-            // A drawing that only wraps a picture becomes that picture.
+            // A drawing that only wraps a picture becomes that picture. The reader cannot show any other, so it says that one is missing.
             if (m.group(2) != null && m.group(2).contains("svg")) {
                 to = "";
-                if (n < flows.size()) { Matcher e = EMBED.matcher(bytes(new int[] { flows.get(n)[0], Math.min(flows.get(n)[1], flows.get(n)[0] + PART) })); if (e.find()) to = e.group(); }
+                if (n < flows.size() && flows.get(n)[1] - flows.get(n)[0] <= PART) {
+                    String d = bytes(flows.get(n));
+                    Matcher e = EMBED.matcher(d);
+                    if (e.find()) to = e.group();
+                    if (e.find() || DRAWN.matcher(d).find()) to = "";
+                }
+                if (to.isEmpty() && t.startsWith("<img")) return "<i>[Drawing]</i>";
             }
             m.appendReplacement(b, Matcher.quoteReplacement(to));
         }
@@ -664,7 +707,7 @@ final class Mobi implements Closeable {
     private String place(int t) { return t < size ? name(partOf(t)) + "#fp" + t : ""; }
     private String href(int t) { return t < size ? "href=\"" + place(t) + "\"" : ""; }
 
-    private static final Pattern BODY = Pattern.compile("(?i)<body\\b[^>]*>"), END = Pattern.compile("(?i)</body"), OUTER = Pattern.compile("(?i)</?(html|body|head|guide|reference)\\b.*", Pattern.DOTALL);
+    private static final Pattern BODY = Pattern.compile("(?i)<body\\b[^>]*>"), OUTER = Pattern.compile("(?i)</?(html|body|head|guide|reference)\\b.*", Pattern.DOTALL);
 
     /** One part with a mark at every place that something points at. */
     private String html(int i) {
@@ -678,12 +721,13 @@ final class Mobi implements Closeable {
             if (e >= a) z = e;
         }
         StringBuilder b = new StringBuilder(s.length() + 1000);
-        int done = 0, k = Arrays.binarySearch(targets, from);
+        int done = 0, lt = s.indexOf('<'), gt = lt < 0 ? 0 : tagEnd(s, lt), k = Arrays.binarySearch(targets, from);
         for (k = k < 0 ? -k - 1 : k; k < targets.length && targets[k] < parts.get(i)[1]; k++) {
-            int t = targets[k] - from, lt = t == 0 ? NONE : s.lastIndexOf('<', t - 1), gt = t == 0 ? NONE : s.lastIndexOf('>', t - 1);
-            int p = Math.max(done, Math.max(a, Math.min(z, lt > gt ? lt : t)));  // A place inside a tag moves to the start of that tag.
+            int t = targets[k] - from;
+            while (gt > 0 && gt <= t) { lt = s.indexOf('<', gt); gt = lt < 0 ? 0 : tagEnd(s, lt); }
+            int p = Math.max(done, Math.max(a, Math.min(z, gt > 0 && lt < t ? lt : t)));  // A place inside a tag moves to the start of that tag.
             while (p > done && p < s.length() && enc == StandardCharsets.UTF_8 && (s.charAt(p) & 0xc0) == 0x80) p--;  // Nor does it split a letter.
-            b.append(s, done, p).append("<a id=\"fp").append(targets[k]).append("\"></a>");
+            b.append(s, done, p).append("<span id=\"fp").append(targets[k]).append("\"></span>");  // A link would end the link around it.
             done = p;
         }
         s = tags(b.append(s, done, s.length()).toString(), t -> !kf8 && OUTER.matcher(t).matches() ? "" : CLOSE.matcher(t).matches() ? t + "\n" : rewrite(t));  // Often nothing stands between two paragraphs, and search would join their words.
@@ -751,7 +795,7 @@ final class Mobi implements Closeable {
             spine.append("<itemref idref=\"p").append(i).append("\"/>");
         }
         for (int i = 1; i < flows.size() && i < 1000; i++) {
-            if (flows.get(i)[1] - flows.get(i)[0] > 1 << 20) continue;  // The reader takes no larger style sheet.
+            if (flows.get(i)[1] - flows.get(i)[0] > 1 << 20 || flows.get(i)[1] > flows.get(i)[0] && raw[flows.get(i)[0]] == '<') continue;  // The reader takes no larger style sheet. The other kind is a drawing.
             file(z, "flow/" + i + ".css", new String(bytes(flows.get(i)).getBytes(StandardCharsets.ISO_8859_1), enc));
             items.append("<item id=\"f").append(i).append("\" href=\"flow/").append(i).append(".css\" media-type=\"text/css\"/>");
         }

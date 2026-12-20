@@ -91,7 +91,7 @@ class Importer {
                 if (bad != null) return new Result(bad, "", name);
                 size = made.length();
             }
-            return install(made == null ? temp : made, e, id, size, name, origin);
+            return made == null ? install(temp, e, id, size, name, origin) : install(made, e, id, size, kindleName(name), origin);
         } finally {
             if (made != null) made.delete();
         }
@@ -151,8 +151,10 @@ class Importer {
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) { return r.length() > 8 && r.readLong() == 0xea44524d494f4eeeL; }
     }
 
+    static String kindleName(String name) { return name.replaceFirst("(?i)\\.(mobi|prc|azw3?|pdb)$", ""); }
+
     private static String bare(String name) {
-        String s = Epub.cut(Book.clean(name.replaceFirst("(?i)\\.(epub|mobi|prc|azw3?|pdb)$", "")));
+        String s = Epub.cut(Book.clean(name.replaceFirst("(?i)\\.epub$", "")));
         return s.isEmpty() ? "Untitled" : s;
     }
 

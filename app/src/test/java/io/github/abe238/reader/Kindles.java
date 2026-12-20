@@ -183,7 +183,7 @@ final class Kindles {
         return out;
     }
 
-    static int label(int n, String... labels) { int at = 0; for (int i = 0; i < n; i++) at += 1 + labels[i].getBytes(Charset.forName("UTF-8")).length; return at; }
+    static int label(int n, String... labels) { int at = 0; for (int i = 0; i < n; i++) { int l = labels[i].getBytes(Charset.forName("UTF-8")).length; at += new Out().num(l).size() + l; } return at; }
 
     // ---- whole files
 

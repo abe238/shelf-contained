@@ -49,7 +49,7 @@ public class MobiTest {
 
     /** The words right after the place a link or an entry of the contents list points at. */
     private static String at(Epub b, String path, String frag) throws Exception {
-        String t = b.text(path), mark = "id=\"" + frag + "\"></a>";
+        String t = b.text(path), mark = "id=\"" + frag + "\"></span>";
         assertTrue(path + "#" + frag, t.contains(mark));
         return Book.plain(t.substring(t.indexOf(mark) + mark.length())).trim();
     }
@@ -236,5 +236,69 @@ public class MobiTest {
         assertTrue(out.size() < 1 << 20);
         try (Epub e = new Epub(Books.write(new File(dir.getRoot(), "e"), out.toByteArray()))) { for (Book.Item i : e.spine) e.text(i.path); }
         return true;
+    }
+
+    // ---- found by review
+
+    private static void set(byte[] b, int at, int v) { Kindles.set32(b, at, v); }
+    private static int zero(byte[] b) { return (b[78] & 255) << 24 | (b[79] & 255) << 16 | (b[80] & 255) << 8 | b[81] & 255; }
+
+    @Test public void aMissingChapterIsNotAWholeBook() throws Exception {
+        byte[] b = new Kindles().newer();
+        set(b, new String(b, "ISO-8859-1").lastIndexOf("INDX", find(b, "SKEL0000000000")) + 24, 1);
+        refused(Importer.DAMAGED, b);
+        b = new Kindles().both(OLD);
+        set(b, new String(b, "ISO-8859-1").lastIndexOf("INDX", find(b, "SKEL0000000000")) + 24, 1);
+        checkOld(open(b));
+    }
+
+    @Test public void aCutOffTextIsNotAWholeBook() throws Exception {
+        Kindles k = new Kindles(); k.pack = 1;
+        byte[] b = k.plain("First\nLast");
+        refused(Importer.DAMAGED, Arrays.copyOf(b, b.length - 5));
+    }
+
+    @Test public void aSavedPlaceIsNotALock() throws Exception {
+        byte[] b = new Kindles().plain("First\nLast");
+        set(b, zero(b) + 12, 70000);
+        assertEquals("First Last |", words(open(b)));
+    }
+
+    @Test public void plainTextMayTalkAboutMarkup() throws Exception {
+        assertEquals("How to write <p> in HTML. |", words(open(new Kindles().plain("How to write <p> in HTML."))));
+    }
+
+    @Test public void aPictureHasOneAddressAndAQuotedSignEndsNoTag() throws Exception {
+        Epub b = open(new Kindles().old("<html><body><p>Go <a title=\"A > B\" filepos={two}>there</a>.<img src=\"old.png\" recindex=\"1\"></p><mbp:pagebreak/><p title='c > d'>[two]Two</p></body></html>"));
+        String t = b.text("part1.html");
+        assertTrue(t, t.contains("<img src=\"img/1.jpg\"") && !t.contains("old.png"));
+        links(b, "Two");
+        b.close();
+    }
+
+    @Test public void contentsInCapitalsWithNamedLetters() throws Exception {
+        Epub b = open(new Kindles().old("<HTML><HEAD><TITLE>The Trip</TITLE><GUIDE><REFERENCE TYPE=\"toc\" FILEPOS={toc}></GUIDE></HEAD><BODY><mbp:pagebreak/><P>[one]Start</P><mbp:pagebreak/><P>[toc]<A FILEPOS={one}>Na&iuml;ve</A></P></BODY></HTML>"));
+        assertEquals(1, b.toc.size());
+        assertEquals("Na\u00efve", b.toc.get(0).title);
+        assertEquals("no empty first chapter", 2, b.spine.size());
+        b.close();
+    }
+
+    /** Places to find in a long text without tags, and a contents page without ends. Both once took time that grows with the square. */
+    @Test(timeout = 20000) public void manyPlacesInALongTextAreQuick() throws Exception {
+        StringBuilder s = new StringBuilder("<html><head><guide><reference type=\"toc\" filepos=0000000100 /></guide></head><body>");
+        for (int i = 0; i < 60000; i++) s.append("<a filepos=").append(String.format("%010d", 6000000 + i * 20)).append(">");
+        for (int i = 0; i < 300000; i++) s.append("<a>");
+        while (s.length() < 8000000) s.append("word and word again ");
+        Kindles k = new Kindles(); k.pack = 1;
+        add(k.old(s.append("</a></body></html>").toString()));
+        s = new StringBuilder("<html><body>");
+        for (int i = 0; i < 1000000; i++) s.append("<a b=\">");
+        add(k.old(s.append("x</body></html>").toString()));
+    }
+
+    @Test public void anEpubKeepsItsOwnFileName() throws Exception {
+        assertEquals("History", Importer.kindleName("History.mobi"));
+        assertEquals("History.epub", Importer.kindleName("History.epub"));
     }
 }
