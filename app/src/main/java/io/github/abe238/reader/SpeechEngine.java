@@ -89,9 +89,10 @@ abstract class SpeechEngine implements Speaker.Engine {
             Map<String, Voice> real = new HashMap<>();
             Set<Voice> all = tts.getVoices();  // May be null, or throw, for an engine that does not tell.
             if (all != null) for (Voice v : all) {
+                if (v.getName() == null) continue;
                 Locale l = v.getLocale();
                 list.add(new Speaker.Voice(v.getName(), l == null ? "" : l.getLanguage(), l == null ? "" : l.getCountry(), network(v), missing(v)));
-                real.put(v.getName(), v);
+                if (!network(v) && !missing(v)) real.put(v.getName(), v);  // An online voice can have the same name.
             }
             Speaker.Pick p = Speaker.pick(list, lang, preferred(), Locale.getDefault());
             if (!p.code.isEmpty()) { done.result(p.code, "", 0); return; }

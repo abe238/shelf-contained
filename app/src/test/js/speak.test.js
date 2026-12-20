@@ -60,7 +60,7 @@ function world(opts = {}) {
       turn: p => { w.turned.push(p); w.page = Math.min(opts.most || 99, p); },
       peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
       open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
-      began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
+      stopped: () => { w.ended = (w.ended || 0) + 1; }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
       hide: () => { w.hid++; }
     },
     read: x => of(x.root), lang: () => w.lang,
@@ -96,7 +96,7 @@ const ids = w => w.said.map(x => x.id);
   eq(w.opens, [2], 'the chapter with no words was never opened');
 
   // Stops: a tap on the button, and what the app reports.
-  w = world(); w.ready(); w.c.toggle(); eq([w.playing, w.stops], [false, 1], 'tap again');
+  w = world(); w.ready(); w.c.toggle(); eq([w.playing, w.stops, w.ended], [false, 1, 1], 'tap again');
   for (const why of ['screen', 'book', 'focus', 'noisy']) { w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ stopped: why }); eq([w.playing, w.stops], [false, 0], why + ' ends it without a second stop'); }
   w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ err: '1:0' }); eq([w.playing, w.stops, w.messages.length], [false, 1, 1], 'an error of the engine');
 
@@ -157,9 +157,9 @@ const ids = w => w.said.map(x => x.id);
   // A picture after the last words: nothing is said again, and no page turns back.
   w = world({ texts: ['The end.', 'Two.'], from: 8 }); w.page = 1; w.ready(); await w.tick(); eq([w.said.map(x => x.t), w.turned, w.chap], [['Two.'], [], 1], 'Play on the last picture goes on in the next chapter');
 
-  // Late news. An earlier piece does not turn the page back, and an error of an earlier chapter is not one of this chapter.
+  // Late news. An earlier piece does not turn the page back. Speaker.java keeps the late errors to itself.
   w = world(); w.ready(); w.pageOf = o => Math.floor(o / 10); w.ev({ start: '1:0' }); w.ev({ start: '1:1' }); w.ev({ start: '1:2' }); { const at = w.page, n = w.turned.length, kept = w.said.length; w.ev({ start: '1:0' }); w.ev({ start: '1:2' }); w.ev({ done: '1:0' }); eq([w.page, w.turned.length, w.said.length], [at, n, kept], 'a late start'); w.ev({ start: '1:3' }); assert(w.page > at && w.playing, 'and it goes on'); }
-  w = world({ texts: ['One.', 'Two. Three.'] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ err: '1:0' }); await w.tick(); w.ev({ err: '1:0' }); eq([w.chap, w.playing, w.messages], [1, true, []], 'a late error of an earlier chapter'); w.ev({ start: '3:0' }); w.ev({ start: '3:1' }); w.ev({ err: '3:0' }); eq([w.playing, w.stops, w.messages.length], [false, 1, 1], 'one of this chapter ends it');
+  w = world({ texts: ['One.', 'Two. Three.'] }); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); await w.tick(); w.ev({ err: '1:0' }); eq([w.chap, w.playing, w.messages.length], [1, false, 1], 'Speaker.java has let go of the engine when it tells of an error, so each one ends the reading');
 
   // A chapter that could not be read is skipped, not read out.
   w = world({ bad: { 0: true } }); w.ready(); await w.tick(); eq([w.chap, w.said[0].id], [2, '3:0'], 'skipped, and the empty one after it too');

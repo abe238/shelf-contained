@@ -325,7 +325,7 @@
     places[b.id] = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; controls();
     show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
-  function closeBook() { leave(); save(); unheard = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { save(); leave(); unheard = unread = false; closeCard(); token++; book = null; busy = false; cache = {}; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -464,10 +464,10 @@
   function faces(f) { return Promise.all(['', 'italic ', 'bold '].map(function (k) { return document.fonts.load(k + '19px ' + f).catch(function () { console.log('font failed ' + k + f); }); })); }
   // ours: read aloud goes on to the next chapter by itself. Then the place is kept back until the first words of the chapter are spoken.
   function show(i, at, ours) {
+    save(); // The last page turns may still wait to be saved.
     if (!ours) leave();
     if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
-    save(); // The last page turns may still wait to be saved.
-    var my = ++token; busy = true;
+    var my = ++token; busy = true; given = false;
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
       sheet.textContent = r[0].css; measure();
@@ -476,7 +476,7 @@
       return imagesReady(my).then(function () {
         if (my !== token) return;
         if (moved()) measure(); // The screen was turned while the pictures loaded.
-        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); unheard = !!ours; if (!ours) save();
+        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); unheard = ours && !given; unread = ours && given; save();
         // Only the neighbors stay in memory. Old tablets have little of it.
         Object.keys(cache).forEach(function (k) { if (/^\d+$/.test(k) && Math.abs(k - i) > 1) delete cache[k]; });
         setTimeout(function () { if (my === token && i + 1 < meta.spine.length) prepare(i + 1); }, 400);
@@ -546,19 +546,20 @@
     $('where').textContent = chapterName(); $('seek').value = progress() * 1000;
     var marked = markAt() >= 0; $('mark').className = marked ? 'on' : ''; $('mark').setAttribute('aria-pressed', marked);
   }
-  var saveTimer, unheard = false;
+  // unheard: the reading opened this chapter and has not said a word of it, so it is not the place yet. After a tap on Stop it is (given), but nobody read it, so it does not finish the book (unread).
+  var saveTimer, unheard = false, unread = false, given = false;
   window.save = function () {
     clearTimeout(saveTimer); if (!book || busy || unheard || chap < 0) return;
     var p = places[book.id], at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
-    p.done = !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
+    p.done = !unread && !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
   };
   function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   // The person goes somewhere, or marks something here (stay). Called before anything moves or loads, so reading aloud ends at once. A chapter that nobody heard stays unheard, so the save of a closing book does not keep it.
   function leave(stay) { if (window.Shelf && Shelf.read.left) Shelf.read.left(stay); }
   function turn(d) {
     leave(); if (busy) return;
-    if (page + d >= 0 && page + d < pages) { unheard = false; step(page + d); return; }
-    var i = chap + d; if (i < 0 || i >= meta.spine.length) { unheard = false; return; }
+    if (page + d >= 0 && page + d < pages) { unheard = unread = false; step(page + d); return; }
+    var i = chap + d; if (i < 0 || i >= meta.spine.length) { unheard = unread = false; return; }
     show(i, d > 0 ? { offset: 0 } : { last: true });
   }
   function moved() { return W !== window.innerWidth || tallAt !== window.innerHeight; }
@@ -801,7 +802,8 @@
     turn: function (p) { if (p !== page) step(p); },
     peek: function (i) { return prepare(i).then(function (r) { if (Math.abs(i - chap) > 1) delete cache[i]; return { root: r.frag, bad: !!r.bad }; }); }, // A chapter without showing it.
     open: function (i) { return show(i, { offset: 0 }, true); },
-    began: function () { if (unheard) { unheard = false; save(); } },
+    began: function () { if (unheard || unread) { unheard = unread = false; save(); } },
+    stopped: function () { if (busy) given = true; else if (unheard) { unheard = false; unread = true; save(); } },
     keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.

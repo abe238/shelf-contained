@@ -104,7 +104,7 @@ var Speak = (function () {
     other: 'The Google voice cannot go on.'
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
   // env = { native: { start(lang, device) -> session, say(session, id, text), stop() }, lang(), read({root}) -> { text, breaks, gaps },
-  //         page: { now(), where(), pageOf(offset), turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), keep(), hide() },
+  //         page: { now(), where(), pageOf(offset), turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), stopped(), keep(), hide() },
   //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
   // The page says left() at the start of every move of the person, and left(true) when the person marks text, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
@@ -175,8 +175,7 @@ var Speak = (function () {
       if (e.fallback) return fall(e);
       if (e.fail) { var w = WHY[e.fail] || WHY.engine, l = env.lang(), g = s.why ? s.why + ' ' : ''; end(); return env.ui.say(g + (typeof w === 'function' ? w(l ? ' (' + l + ')' : '') : w), e.fail); }
       if (e.stopped) return end();
-      if (e.err) { if (piece(e.err) < 0) return; stopHere(); // One of an earlier chapter is over and done.
-        return env.ui.say(WHY.engine, 'engine'); }
+      if (e.err) { stopHere(); return env.ui.say(WHY.engine, 'engine'); } // The engine is gone already. Speaker.java tells of no late ones.
       var k;
       if (e.start) { if ((k = piece(e.start)) > s.heard) started(k); } // A late one would turn the page back.
       else if (e.done && (k = piece(e.done)) >= 0) {
@@ -186,7 +185,7 @@ var Speak = (function () {
     }
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
     function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) follow(s.spot); if (f) f(); }
-    return { toggle: function () { if (s) stopHere(); else play(); }, event: event, left: left, laid: laid };
+    return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: left, laid: laid };
   }
 
   // ---------------------------------------------------------------- the page

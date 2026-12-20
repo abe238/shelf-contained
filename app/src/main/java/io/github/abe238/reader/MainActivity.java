@@ -168,7 +168,7 @@ public final class MainActivity extends Activity {
         google = new GoogleWindows(this, cloud);
         // Debug builds have a DeviceVoice and a ClipPlayer of their own, without sound.
         speaker = new Speaker((e, device) -> device || !cloud.on() ? new DeviceVoice(this, e) : new CloudVoice(cloud, bookId, new SoundGuard(this, e), new ClipPlayer(), e, MAIN),
-            json -> { tell("onSpeech", json); volume(); });
+            json -> { main.post(() -> tell("onSpeech", json)); volume(); });  // Always behind the ones before it. What comes on the main thread would pass those of the speech thread.
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
         warmth.setClickable(false);

@@ -18,6 +18,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -104,6 +105,30 @@ public class SpeechEngineTest {
         e.ready(TextToSpeech.SUCCESS, "en", (code, voice, limit) -> codes.add(code));
         assertEquals("not asked again", 1, asked);
         assertEquals("and nobody is told", Collections.singletonList("engine"), codes);
+    }
+
+    private static Voice voice(String name, boolean network) {
+        return new Voice(name, Locale.US, 300, 300, network, null) {
+            @Override public String getName() { return name; }
+            @Override public Locale getLocale() { return Locale.US; }
+            @Override public boolean isNetworkConnectionRequired() { return network; }
+            @Override public int hashCode() { return network ? 2 : 1; }
+            @Override public boolean equals(Object o) { return this == o; }
+        };
+    }
+
+    @Test public void aVoiceWithoutANameAndAnOnlineOneOfTheSameNameAreNotUsed() {
+        Voice good = voice("v", false), online = voice("v", true);
+        List<Voice> set = new ArrayList<>();
+        for (List<Voice> order : Arrays.asList(Arrays.asList(voice(null, false), good, online), Arrays.asList(online, good, voice(null, false)))) {
+            Engine e = new Engine();
+            e.tts = new TextToSpeech(null, null) {
+                @Override public Set<Voice> getVoices() { return new LinkedHashSet<>(order); }
+                @Override public int setVoice(Voice v) { set.add(v); return SUCCESS; }
+            };
+            e.ready(TextToSpeech.SUCCESS, "en", (code, voice, limit) -> { });
+        }
+        assertEquals(Arrays.asList(good, good), set);
     }
 
     @Test public void aStopOnTheMainThreadLetsGoAtOnce() {

@@ -90,16 +90,51 @@ public class SpeakerTest {
 
     @Test public void aPieceThatIsTooLongOrEmptyIsRefusedNotCut() {
         int s = ready("en", 10);
-        speaker.say(s, "a", "12345678901");
-        speaker.say(s, "b", "");
-        speaker.say(s, "c", "1234567890");
-        assertEquals(Collections.singletonList("c=1234567890"), last().said);
-        assertEquals("a", heard.get(1).optString("err"));
-        assertEquals("b", heard.get(2).optString("err"));
+        speaker.say(s, "a", "1234567890");
+        speaker.say(s, "b", "12345678901");
+        speaker.say(s, "c", "after it");
+        assertEquals(Collections.singletonList("a=1234567890"), last().said);
+        assertEquals("b", heard.get(1).optString("err"));
+        assertEquals("and the engine is let go", 1, last().closed);
+        s = ready("en", 10);
+        speaker.say(s, "a", "");
+        assertEquals("a", heard.get(heard.size() - 1).optString("err"));
+        assertTrue(last().said.isEmpty());
+    }
+
+    @Test public void aFaultLetsGoOfTheEngineBeforeThePageAnswers() {
+        int s = ready("en", 100);
+        for (String id : new String[] { "1:0", "1:1", "1:2" }) speaker.say(s, id, "words");
+        last().events.failed("1:1");
+        assertEquals("so the third piece is never heard", 1, last().closed);
+        assertFalse(speaker.active());
+        assertFalse("and not with the lock held", last().locked);
+        assertEquals("1:1", heard.get(1).optString("err"));
+        last().events.started("1:2");
+        last().events.failed("1:2");
+        speaker.stop("pause");  // What the page does when it hears.
+        assertEquals("nothing after it", 2, heard.size());
+        assertEquals(1, last().closed);
+    }
+
+    @Test public void aLateFaultOfAPieceThatIsOverEndsNothing() {
+        int s = ready("en", 100);
+        for (String id : new String[] { "1:0", "1:1" }) speaker.say(s, id, "words");
+        last().events.done("1:1");  // Of the one before, the engine said nothing.
+        last().events.failed("1:0");
+        last().events.failed("1:1");
+        speaker.say(s, "3:0", "The next chapter.");
+        last().events.failed("1:0");
+        assertTrue(speaker.active());
+        assertEquals("the page hears nothing of it", 2, heard.size());
+        last().events.failed("3:0");
+        assertFalse(speaker.active());
     }
 
     @Test public void startAndDoneComeThroughWithTheSession() {
         int s = ready("en", 100);
+        speaker.say(s, "a", "one");
+        speaker.say(s, "b", "two");
         last().events.started("a");
         last().events.done("a");
         last().events.failed("b");

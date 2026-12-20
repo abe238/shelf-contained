@@ -4,6 +4,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +56,7 @@ final class Speaker {
     private int session;
     private boolean ready;
     private int limit;
+    private final LinkedHashSet<String> out = new LinkedHashSet<>();  // The pieces that are not over, in order.
     private boolean onScreen, bookOpen;
 
     Speaker(Factory factory, Sink sink) {
@@ -85,8 +88,8 @@ final class Speaker {
             mine = ++session;
             e = engine = factory.make(new Events() {
                 @Override public void started(String id) { tell(mine, "start", id); }
-                @Override public void done(String id) { tell(mine, "done", id); }
-                @Override public void failed(String id) { tell(mine, "err", id); }
+                @Override public void done(String id) { over(mine, id); }
+                @Override public void failed(String id) { fault(mine, id); }
                 @Override public void interrupted(String reason) { stopSession(mine, reason); }
                 @Override public void fallback(String id, String code) { giveUp(mine, id, code); }
             }, device);
@@ -96,11 +99,15 @@ final class Speaker {
         return mine;
     }
 
-    /** Queues a piece. A piece the engine could not take whole is refused, never cut. */
-    synchronized void say(int s, String id, String text) {
-        if (s != session || !ready || engine == null) return;
-        if (text == null || text.isEmpty() || text.length() > limit) { tell(s, "err", id); return; }
-        engine.say(id, text);
+    /** Queues a piece. A piece the engine could not take whole is refused, never cut, and that ends the session like any fault. */
+    void say(int s, String id, String text) {
+        Engine e;
+        synchronized (this) {
+            if (s != session || !ready || engine == null) return;
+            e = engine;
+            out.add(id);
+        }
+        if (text == null || text.isEmpty() || text.length() > limit) fault(s, id); else e.say(id, text);
     }
 
     /** Stops, whatever the reason, and releases the engine. The page hears {stopped: reason} if a session was going. */
@@ -146,6 +153,27 @@ final class Speaker {
         shut(e);
     }
 
+    private synchronized void over(int s, String id) {
+        if (s != session || !ready) return;
+        if (out.contains(id)) for (Iterator<String> i = out.iterator(); i.hasNext(); ) {
+            String first = i.next();
+            i.remove();  // With the ones before it. An engine that forgot to report one will not say it any more.
+            if (first.equals(id)) break;
+        }
+        send(s, "done", id);
+    }
+
+    /** A piece failed. The engine goes before the page hears of it, or the pieces that wait would still be spoken. A late fault of a piece that is over is none. */
+    private void fault(int s, String id) {
+        Engine e;
+        synchronized (this) {
+            if (s != session || !ready || !out.contains(id)) return;
+            e = drop();
+            send(s, "err", id);
+        }
+        shut(e);
+    }
+
     private synchronized void tell(int s, String key, String id) {
         if (s != session || !ready) return;  // A late answer of an engine that was let go.
         send(s, key, id);
@@ -167,6 +195,7 @@ final class Speaker {
         Engine e = engine;
         engine = null;
         ready = false;
+        out.clear();
         return e;
     }
 

@@ -368,7 +368,10 @@ function standIn() {
 
     // Until those words, closing the book keeps the old place: after a fault of the engine, after a stop, or at once. A turn by hand makes it the place.
     const opened = async hl => { await reopen({ hl: hl || [] }); await play(); await go(0); await go(1); await end(1); await until('JSON.parse(state()).chap === 1'); await idle(); await until('T.spoke.length > 2'); };
-    for (const [what, how] of [['closing', '1'], ['a fault', `onSpeech({ s: T.session, err: T.spoke[2].id })`], ['a stop', `${listen}.click()`]]) { await opened(); await js(`${how}; while (back()); 1`); same([(await mine()).s, (await mine()).done], [0, false], what + ' before the first words keeps the old place'); }
+    for (const [what, how] of [['closing', '1'], ['a fault', `onSpeech({ s: T.session, err: T.spoke[2].id })`], ['a lost sound', `onSpeech({ s: T.session, stopped: 'focus' })`]]) { await opened(); await js(`${how}; while (back()); 1`); same([(await mine()).s, (await mine()).done], [0, false], what + ' before the first words keeps the old place'); }
+    // After a tap on Stop the chapter on the screen is the place, also when it was still loading. But nobody read it, so the book is not finished.
+    await opened(); await js(`${listen}.click(); save()`); same([(await mine()).s, (await mine()).done], [1, false], 'a stop before the first words'); await js('while (back()); 1'); same([(await mine()).s, (await mine()).done], [1, false], 'and then closing');
+    await reopen(); await js('Shelf.read.open(1); Shelf.read.stopped()'); await until('JSON.parse(state()).chap === 1'); await idle(); same([(await mine()).s, (await mine()).done], [1, false], 'a stop while it loads');
     await opened(); await js('next.click(); while (back()); 1'); same([(await mine()).s, (await mine()).done], [1, true], 'a turn by hand at the end of the book counts');
     await opened(); await js('while (back()); Shelf.openBook(T.books[0])'); await idle(); await js('next.click()'); await idle(); same((await mine()).s, 1, 'and the next time it is open its places are saved as ever');
 
