@@ -139,7 +139,10 @@ public final class Cloud {
 
     /** The book is gone, and its clips go with it. */
     public void remove(final String book) {
-        synchronized (this) { if (live != null && live.book.equals(book) || runningFor != null && runningFor.book.equals(book)) cut("removed"); }
+        synchronized (this) {  // Another book may be read by now, while the last piece of this one is still on its way.
+            if (live != null && live.book.equals(book)) live.over("removed");
+            if (runningFor != null && runningFor.book.equals(book)) running.stop("removed");
+        }
         later(() -> clips.remove(book));  // After a clip that is being saved right now.
     }
 

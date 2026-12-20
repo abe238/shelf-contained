@@ -42,13 +42,18 @@ public final class Platform {
         }
     }
 
-    /** The Google voice. It obeys the Offline switch of online from here on. It connects to nothing before a reading begins. */
-    public static Cloud cloud(Context context, Online online) {
+    private static Cloud cloud;
+
+    /**
+     * The Google voice. There is one in a process, because two would each count for themselves and could pay twice for a clip.
+     * It obeys the Offline switch of online from here on. It connects to nothing before a reading begins.
+     */
+    public static synchronized Cloud cloud(Context context, Online online) {
         try {
-            Cloud c = new Cloud(new Kept(context), new Settings(context), new Keys(), Wire.fetcher(context, sockets(context), Online.agent(BuildConfig.VERSION_NAME)),
+            if (cloud == null) cloud = new Cloud(new Kept(context), new Settings(context), new Keys(), Wire.fetcher(context, sockets(context), Online.agent(BuildConfig.VERSION_NAME)),
                 new File(context.getFilesDir(), "aloud"), Clips.MAX, System::currentTimeMillis, context.getPackageName(), signer(context));
-            online.obey(c);
-            return c;
+            online.obey(cloud);
+            return cloud;
         } catch (GeneralSecurityException | IOException e) {
             throw new IllegalStateException(e);
         }

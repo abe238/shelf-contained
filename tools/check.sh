@@ -86,9 +86,9 @@ group_gradle() {
   need_java || return 1
   need_sdk || return 1
   if [ "${#gradle_args[@]}" -gt 0 ]; then
-    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac "${gradle_args[@]}" || return 1
+    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac testReleaseUnitTest --tests '*ClipPlayerTest' "${gradle_args[@]}" || return 1
   else
-    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac || return 1
+    ./gradlew -q testDebugUnitTest lintDebug assembleDebug compileReleaseJavaWithJavac testReleaseUnitTest --tests '*ClipPlayerTest' || return 1
   fi
   app_contents
 }

@@ -39,10 +39,10 @@ final class Meter {
     /** The same answer without counting, to save a connection that could not be used. */
     synchronized String look(int characters) {
         read();
-        if (used + characters > limit()) return "limit";
+        if (characters > limit() - used) return "limit";
         long hour = 0;
         for (String m : minutes.split(",")) if (!m.isEmpty()) hour += Long.parseLong(m.substring(m.indexOf(':') + 1));
-        return hour + characters > HOUR ? "brake" : "";
+        return characters > HOUR - hour ? "brake" : "";
     }
 
     synchronized long used() {
@@ -79,10 +79,10 @@ final class Meter {
                 if (m.isEmpty()) continue;
                 int colon = m.indexOf(':');
                 long at = Math.min(now, Long.parseLong(m.substring(0, colon))), count = Long.parseLong(m.substring(colon + 1));  // Set back: it counts from now.
-                if (count < 0) throw new NumberFormatException();
-                if (at > now - 60) b.append(b.length() == 0 ? "" : ",").append(at).append(':').append(count);
+                if (count < 0 || count > HOUR) throw new NumberFormatException();
+                if (at >= now - 60) b.append(b.length() == 0 ? "" : ",").append(at).append(':').append(count);
             }
-            if (n < 0 || p.length != 3) throw new NumberFormatException();
+            if (n < 0 || n > MAX || p.length != 3) throw new NumberFormatException();
             minutes = b.toString();
             month = Math.max(was, current);
             if (was >= current) used = n;
