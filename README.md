@@ -87,6 +87,8 @@ Comfortable in a terminal? See [Build from the command line](#build).
 
 A Kindle-type book is turned into an EPUB once, on your device, when you add it. Fonts inside it are left out. Keep the original file if you want it: the app keeps only the converted book.
 
+Long chapters turn fast on old tablets too, from version 1.2.1. In a chapter of 176 pages, a swipe on our Android 6 tablet took about two seconds before, and takes a quarter of a second now.
+
 ## Adding a book
 
 - On the **On this device** tab, tap **Add a book** (**Add books** while the shelf is empty) and pick one or more EPUB or MOBI files.
@@ -109,7 +111,7 @@ On a book's page on one of those sites, tap EPUB or EPUB3. Then open the downloa
 
 ## Read aloud
 
-Eyes tired? Tap **Play** in a book and the tablet reads it to you, turning the pages as it goes.
+Eyes tired? Tap **Play** in a book and the tablet reads it to you, turning the pages as it goes. A line at the top says that it is reading. Tap that line to stop.
 
 - **Out of the box:** the voice that is already on your device. Free, offline, occasionally a robot.
 - **Less robot:** on Android 10 or newer, add [SherpaTTS](https://f-droid.org/packages/org.woheller69.ttsengine/) from F-Droid. Also free, also offline.
@@ -130,7 +132,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.2.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud was tested in silence, on the emulators only, and the Google Cloud voice has never run with a real key.
+Version 1.2.1 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud ran on the tablet with its Google voice, with the sound turned off, and the Google Cloud voice has never run with a real key.
 
 ## Build
 

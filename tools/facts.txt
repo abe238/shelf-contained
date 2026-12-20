@@ -11,3 +11,4 @@
 1.2.0 | a better free voice | SherpaTTS
 1.2.0 | Google Cloud voice, and what it costs | Google Cloud voice(.|\n)*?Google charges you
 1.2.0 | keep the screen on | keeps? the screen on
+1.2.1 | long chapters turn fast | [Ll]ong chapters turn fast

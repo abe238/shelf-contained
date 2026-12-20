@@ -1,6 +1,6 @@
 // Compares this code with the release before on a real device: node tools/speed/speed.mjs SERIAL OLD_VERSION
 // Both are debug copies made with copy.gradle: the old one with the suffix .base, this code with .bench. Install both, and allow them to read files.
-// It opens the same book with one very long chapter in each, by turns, three times, and writes the medians to tools/speed/result.txt, which tools/release.sh reads.
+// It opens the same book with one very long chapter in each, by turns, five times, and writes the medians to tools/speed/result.txt, which tools/release.sh reads.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ const median = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 async function page(expression) {
   const t = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json())[0], ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to the page')); });
-  const r = await new Promise((ok, no) => { setTimeout(() => no(new Error('the page did not answer')), 40000).unref(); ws.onmessage = m => ok(JSON.parse(m.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
+  const r = await new Promise((ok, no) => { setTimeout(() => no(new Error('the page did not answer')), 40000).unref(); ws.onmessage = m => ok(JSON.parse(m.data)); ws.onclose = () => no(new Error('the link went away')); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
   ws.close(); if (!r.result || r.result.exceptionDetails) throw new Error(JSON.stringify(r).slice(0, 300)); return r.result.result.value;
 }
 // A turn ends with the second frame after it, so the work of drawing is in it. The chapter is left and opened again for the time to open it.
@@ -21,22 +21,24 @@ const RUN = `(async () => {
   const seek = v => { const s = id('seek'); s.value = v; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); };
   await until(() => !st().busy && st().pages > 100); seek(300); await nap(1200);
   const turns = []; for (let i = 0; i < 10; i++) { const t = performance.now(); id('next').onclick(); await frames(); turns.push(performance.now() - t); await nap(500); }
-  seek(1000); await until(() => !st().busy); await nap(1200); while (st().chap === 0) { id('next').onclick(); await nap(300); }
-  await nap(800); while (st().page > 0) { id('prev').onclick(); await nap(300); }
-  const t = performance.now(); id('prev').onclick(); await until(() => st().chap === 0 && !st().busy); await frames();
-  return { turns, open: performance.now() - t };
+  seek(1000); await until(() => !st().busy); await nap(800); const open = [];
+  for (let n = 0; n < 3; n++) {
+    while (st().chap === 0) { id('next').onclick(); await nap(300); } await nap(800); while (st().page > 0) { id('prev').onclick(); await nap(300); }
+    const t = performance.now(); id('prev').onclick(); await until(() => st().chap === 0 && !st().busy); await frames(); open.push(performance.now() - t); await nap(600);
+  }
+  return { turns, open };
 })()`;
 const got = { base: [], bench: [] };
 adb('push', here + 'long.epub', '/sdcard/Download/shelf-speed.epub');
 try {
-  for (let i = 0; i < 3; i++) for (const k of ['base', 'bench']) {
+  for (let i = 0, lost = 0; i < 5; i++) for (const k of ['base', 'bench']) for (let done = false; !done;) try {
     const n = `${ID}.${k}`; adb('shell', `am force-stop ${n}; am start -W -a android.intent.action.VIEW -t application/epub+zip -d file:///sdcard/Download/shelf-speed.epub -n ${n}/${ID}.MainActivity`); await nap(5000);
     const pid = adb('shell', 'ps').split(/\r?\n/).map(l => l.trim().split(/\s+/)).find(w => w[w.length - 1] === n)[1];
     adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`);
     const r = await page(RUN), memory = +/TOTAL\s+(\d+)/.exec(adb('shell', `dumpsys meminfo ${n}`))[1];
-    got[k].push({ turn: median(r.turns), open: r.open, memory }); console.log(k, r.turns.map(Math.round).join(' '), '| open', Math.round(r.open), '| memory', memory);
-    adb('shell', `am force-stop ${n}`);
-  }
+    got[k].push({ turn: median(r.turns), open: median(r.open), memory }); console.log(k, r.turns.map(Math.round).join(' '), '| open', r.open.map(Math.round).join(' '), '| memory', memory);
+    adb('shell', `am force-stop ${n}`); done = true;
+  } catch (e) { if (++lost > 6) throw e; console.log('again: ' + String(e.message).split('\n')[0]); await nap(5000); execFileSync(ADB, ['-s', serial, 'wait-for-device'], { timeout: 60000 }); } // A cable can fail for a moment. Nothing of that round was counted.
 } finally { try { adb('forward', '--remove', `tcp:${PORT}`); adb('shell', 'rm -f /sdcard/Download/shelf-speed.epub'); } catch (e) { console.error('not tidied up: ' + e.message); } }
 const tree = execFileSync('git', ['rev-parse', 'HEAD:app/src/main'], { cwd: here, encoding: 'utf8' }).trim();
 if (execFileSync('git', ['status', '--porcelain', '--', ':/app/src/main'], { cwd: here, encoding: 'utf8' })) throw new Error('app/src/main has changes that are not committed');
