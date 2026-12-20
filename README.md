@@ -1,45 +1,58 @@
 <p align="center"><img src="docs/media/hero.png" alt="Shelf Contained: a digital fast, with books. Three tablets: a free book search, the library, and reading at night." width="100%"></p>
 
-<h1 align="center">Shelf Contained</h1>
+<h3 align="center">Your old tablet wants a job. Give it one.</h3>
 
-<p align="center"><b>A digital fast, with books.</b><br>
-Your old tablet wants a job. Give it one.</p>
+<p align="center">A free, open-source e-reader for the Android gathering dust in your drawer.<br>
+Load it with books. Tap <b>Offline</b>. Go read somewhere without a feed.</p>
 
 <p align="center">
-<a href="#install"><b>Install</b></a> ·
-<a href="#build-it-yourself-no-coding-needed"><b>Build it yourself</b></a> ·
-<a href="#the-20-e-reader"><b>The $20 e-reader</b></a> ·
-<a href="PRIVACY.md"><b>Privacy</b></a>
+<a href="https://github.com/abe238/shelf-contained/releases/latest/download/shelf-contained.apk"><img alt="Get the app" src="https://img.shields.io/badge/%E2%AC%87%20Get%20the%20app-0.5%20MB%20APK-0f6b62?style=for-the-badge"></a>
+<a href="#install"><img alt="Add to Obtainium" src="https://img.shields.io/badge/Obtainium-auto%20updates-d9ac78?style=for-the-badge"></a>
+<a href="https://shelf-contained.abediaz.ai"><img alt="Website" src="https://img.shields.io/badge/see%20it-website-1d2322?style=for-the-badge"></a>
+<a href="https://github.com/abe238/shelf-contained/stargazers"><img alt="Star on GitHub" src="https://img.shields.io/github/stars/abe238/shelf-contained?style=for-the-badge&label=%E2%AD%90%20star&color=566361"></a>
 </p>
 
 <p align="center">
 <img alt="Android 6.0+" src="https://img.shields.io/badge/Android-6.0%2B-0f6b62">
 <img alt="EPUB, MOBI and PDF" src="https://img.shields.io/badge/reads-EPUB%20%C2%B7%20MOBI%20%C2%B7%20PDF-d9ac78">
+<img alt="Reads aloud" src="https://img.shields.io/badge/reads%20aloud-offline-0f6b62">
 <img alt="No account, ads or analytics" src="https://img.shields.io/badge/account%20%C2%B7%20ads%20%C2%B7%20analytics-none-1d2322">
 <img alt="License Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-566361">
 </p>
 
 <p align="center"><img src="docs/media/tour.gif" alt="A tour: the shelf, free books from Project Gutenberg, a home book server, the Offline switch, and reading by day and night." width="720"></p>
 
-I found an old TV remote in a box. Turned out it was an Android tablet. Now it's my favorite e-reader.
+## It started with a TV remote
 
-Shelf Contained turns any dusty Android 6+ tablet or phone into a calm little book machine. Load it with free classics, your own EPUB, MOBI and PDF files, or books from your home server. Hit **Offline**. Go read on a cruise, a plane, a hammock.
+I found an old TV remote in a box. Turned out it was a 6-inch Android tablet from 2016. The TV? Long gone.
 
-No account. No ads. No feed trying to eat your evening. Just you and the book.
+Slow chip. 1.4 GB of memory. Stuck on Android 6. But it had a USB port, and that's all Claude Code needed. A few prompts later, it was my e-reader for years of EPUBs.
 
-Free, open source, and yours. Fork it, hack it, make it weirder.
+Then I kept going. Free libraries. My home book server, with the whole collection a tap away. Libby next door for library-card loans.
 
-**Got a tablet in a drawer? Star the repo. ⭐** It takes one second, and it helps the next person with a dusty tablet find this.
+**Big company product vibe, cheapest budget on Earth.** The code is open. Own it. Break it. Make it weirder.
+
+> **Got a tablet in a drawer? [Star the repo](https://github.com/abe238/shelf-contained/stargazers). ⭐** One second for you, and the next person with a dusty tablet finds this.
+
+## How it works
+
+| 1. Find the old tablet | 2. Add books | 3. Read offline |
+| --- | --- | --- |
+| Any Android 6+ tablet or phone. Install the app. It's 0.5 MB, smaller than most selfies. | Your EPUB, MOBI and PDF files, 75,000 free classics from Project Gutenberg, or your own book server. | Tap **Offline**. Everything's already on the tablet. Go. |
+
+## Take a digital fast
+
+**Grab your books. Go offline. Just read.**
+
+On a cruise, a long flight, a cabin weekend or a quiet Sunday. No pings, no feeds, no inbox. Only the page.
+
+No account. No ads. No feed trying to eat your evening.
 
 ## The $20 e-reader
 
-It started as the remote of a Vizio TV (model XR6M10). The TV is long gone. The remote survived: a 6-inch Android tablet with a slow chip and 1.4 GB of memory, stuck on Android 6. It also had a USB port, which is all Claude Code needed.
+The tablet is the remote of a Vizio TV, model XR6M10. **Want one?** [Search eBay for XR6M10](https://www.ebay.com/sch/i.html?_nkw=vizio+xr6m10). On December 19, 2026, working ones started at about $20 plus shipping, or $28 delivered. Check thrift stores and [ShopGoodwill](https://shopgoodwill.com) too. Any Android 6+ tablet or phone gathering dust works just as well.
 
-First came an e-reader for years of EPUBs. Then free libraries. Then my home book server. Then a link to Libby, for library-card loans. Same old remote the whole time.
-
-**Want one?** [Search eBay for XR6M10](https://www.ebay.com/sch/i.html?_nkw=vizio+xr6m10). On December 19, 2026, working ones started at about $20 plus shipping, or $28 delivered. Check thrift stores and [ShopGoodwill](https://shopgoodwill.com) too. Any Android 6+ tablet or phone gathering dust works just as well.
-
-Literacy matters. Go build one.
+Literacy matters. Go build one. Have fun reading.
 
 ## What it does
 
@@ -53,6 +66,15 @@ Literacy matters. Go build one.
 | <img src="docs/screenshots/27-offline-on.png" alt="Offline" width="240"> | **One switch for offline.** The Offline button stops every connection. |
 
 Every screen is in [docs/screenshots](docs/screenshots).
+
+## What it does not do
+
+Four gaps on the shelf, left on purpose.
+
+- **Locked books.** It opens EPUB, MOBI and PDF (DRM-free) only.
+- **Library loans.** Copy-protected loans open only in the library's own app. Libby is one tap away.
+- **Sync.** Nothing moves between devices unless you move a backup file.
+- **App stores.** You install it from GitHub.
 
 ## Install
 
