@@ -26,7 +26,7 @@ The app uses only voices that the speech engine says work without a connection, 
 
 ## 2. A better voice, free and offline
 
-On Android 10 or newer, the **Voices** card in the app has this tip:
+The **Voices** card is behind the speaker button at the top of a book. The button appears after your first **Play**. Tap the middle of the page to see the bars again. On Android 10 or newer, the card has this tip:
 
 > Robot voice? Get a better one, free and offline: 1. Install SherpaTTS from F-Droid. 2. Open it once so it can grab a voice. 3. Tap Choose voice below, then pick SherpaTTS.
 
@@ -70,9 +70,9 @@ The app uses Google's WaveNet voices, and no others.
 
 The app counts before it sends, and a request that fails counts too. There is also a brake: 120,000 characters in an hour, in case something goes round in circles. At the limit or the brake, the voice of your device goes on.
 
-**The app counts this device only.** A second tablet, or another app on the same Google account, is not in the count. Two tablets can pass the free amount together while each one thinks it is being good.
+**The app counts this device only.** A second tablet, or another app on the same Google account, is not in the count. Two tablets can pass the free amount together while each one thinks it is being good. The count also believes the clock of the device: if you set the clock to a later month, it starts again at zero, and Google's does not.
 
-Replays cost nothing while the app still has the sound. It keeps up to 500 MB and drops the oldest book first. Hearing a deleted page again costs again.
+Replays cost nothing while the app still has the sound. It keeps up to 500 MB and drops the oldest book first. Hearing a deleted page again costs again. So does a piece whose sound got lost on the way to you.
 
 ### Step 1: Make a project
 
@@ -96,12 +96,12 @@ Google asks you to link a billing account to a new project. Text-to-Speech needs
 
 A key is a long password that spends your money. So this one gets to do a single job, for a single app.
 
-1. In a book, open the **Voices** card in the app. It shows the fingerprint of the app (SHA-1). Keep it in view.
+1. In a book, tap **Play** once, tap the middle of the page, and tap the speaker button at the top. On the **Voices** card, tap **Google Cloud voice**. It shows the fingerprint of the app (SHA-1) before you have a key. Keep it in view.
 2. On the computer, open [Credentials](https://console.cloud.google.com/apis/credentials). Click **Create credentials**, then **API key**.
 3. Under **API restrictions**, choose **Restrict key** if it asks, then **Cloud Text-to-Speech API** and nothing else. **This is the limit that really protects the key.** Whoever finds it can use this one service and no other.
 4. Under **Application restrictions**, choose **Android apps**. Click **Add** and fill in:
    - Package name: `io.github.abe238.reader`
-   - SHA-1 certificate fingerprint: copy it from the **Voices** card
+   - SHA-1 certificate fingerprint: the one on the card. **Copy SHA-1** copies it.
 5. Click **Done**, then **Create**. Leave the service account box alone.
 6. Copy the key. Do not email it, post it, or put it in a screenshot.
 
@@ -121,13 +121,13 @@ The Android limit is a lock on a garden gate: Google itself says it is easy to g
 
 ### Step 6: Give the key to the app
 
-1. In a book, open the **Voices** card and turn on the cloud voice.
-2. Read the warning. Accept it if you agree.
-3. Android opens a small window for the key. Put it there. The window hides the key, blocks screenshots, and keeps it away from the page that shows your book.
-4. Keep the monthly limit, or lower it.
+1. On the **Voices** card, tap **Google Cloud voice**, then **Turn on**.
+2. Read the warning. Tap **I agree** if you do.
+3. Android opens a small window for the key. Paste it or type it there, and tap **Save**. The window hides the key, blocks screenshots, and keeps it away from the page that shows your book.
+4. Keep the monthly limit, or lower it with **Change the limit**.
 5. Tap **Play**. A small line shows how many characters you have used this month.
 
-If the cloud voice cannot read, the app goes on with the voice of the device until the next **Play**, and tells you why once. No words are skipped. That happens with no internet, **Offline** on, a refused key, the limit or the brake reached, or a language that Google has no WaveNet voice for.
+If the cloud voice cannot read, the app goes on with the voice of the device until the next **Play**, and tells you why. It does not repeat the same reason at every Play. No words are skipped. That happens with no internet, **Offline** on, a refused key, the limit or the brake reached, or a language that Google has no WaveNet voice for.
 
 ### What goes to Google
 
@@ -136,7 +136,7 @@ If the cloud voice cannot read, the app goes on with the voice of the device unt
 - Your key, and the package name and fingerprint of the app, so that the leash works.
 - Your IP address, as with any connection.
 
-It goes there only between **Play** and stop. Closing the book, stopping or **Offline** cancels what is on its way. Text that has already left is already at Google, and may count as used.
+It goes there only between **Play** and stop. When you stop, close the book or leave the app, every piece that was not sent yet is dropped. A piece that was already sent may still finish, for about 20 seconds at most, and its sound is saved, because you may have paid for it. **Offline**, turning the voice off, changing or removing the key, and deleting the clips or the book cut the connection at once, and then the sound of a piece that was already sent is lost. Text that has already left is already at Google, and may count as used.
 
 On Android 6, a security certificate that somebody installed on the device can let them read this traffic, key included. Newer versions do not trust such certificates here. If the old tablet came from a workplace or a stranger, reset it first.
 
@@ -146,7 +146,7 @@ On your device, the key is stored encrypted. The app never shows it again and ne
 
 ### Turn it off
 
-- **For now:** turn the cloud voice off on the **Voices** card. Or tap **Offline**, which stops every connection.
-- **On this device for good:** tap **Remove key**. Tap **Delete all clips** if you want the space of the saved sound back.
+- **For now:** on the **Voices** card, tap **Google Cloud voice**, then **Turn off**. Or tap **Offline**, which stops every connection.
+- **On this device for good:** on the same card, tap **Remove key**. Tap **Delete all clips** if you want the space of the saved sound back.
 - **At Google:** delete the key on the [Credentials](https://console.cloud.google.com/apis/credentials) page. Do this if the tablet is lost or the key got out. Removing the key from the app does not cancel it at Google.
 - **Everything:** find **Cloud Text-to-Speech API** in the [API Library](https://console.cloud.google.com/apis/library) and click **Disable API**. Or [disable billing](https://docs.cloud.google.com/billing/docs/how-to/modify-project) for the project. What you used before that is still billed.

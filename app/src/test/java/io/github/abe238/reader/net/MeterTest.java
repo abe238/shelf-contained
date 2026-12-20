@@ -72,6 +72,30 @@ public class MeterTest {
         assertEquals("a wrong clock does not block for ever", "", meter().take(100));
     }
 
+    /** The record has whole minutes. So the minute in which a request went out counts until that hour is over for its last second too. */
+    @Test public void anHourIsAWholeHour() {
+        at("2026-12-20T12:00:59Z");
+        assertEquals("", meter().take(120000));
+        at("2026-12-20T13:00:00Z");
+        assertEquals("59 minutes and one second", "brake", meter().take(1));
+        at("2026-12-20T13:00:58Z");
+        assertEquals("brake", meter().take(1));
+        at("2026-12-20T13:01:00Z");
+        assertEquals("", meter().take(1));
+    }
+
+    /** The whole brake was used on a clock that was a day ahead. Nothing can be counted until it ends, so it has to end by itself. */
+    @Test public void aClockSetBackBlocksForAnHourAtMost() {
+        assertEquals("", meter().take(120000));
+        now -= 86400000;
+        assertEquals("brake", meter().take(1));
+        now += 59 * 60000;
+        assertEquals("brake", meter().take(1));
+        now += 2 * 60000;
+        assertEquals("", meter().take(120000));
+        assertEquals(240000, meter().used());
+    }
+
     @Test public void theLimitOnlyGoesDown() {
         meter().limit(99999999);
         assertEquals(3900000, meter().limit());
@@ -85,7 +109,7 @@ public class MeterTest {
     }
 
     @Test public void aDamagedRecordEndsTheMonth() {
-        for (String bad : new String[] { "", "x", "1;2", "24323;-5;", "24323;5;9", "24323;5;9:-4", "24323;5;;" }) {
+        for (String bad : new String[] { "", "x", "1;2", "24323;-5;", "24323;5;9", "24323;5;9:-4", "24323;5;;", "24323;9223372036854775807;", "24323;3900001;", "24323;5;29696000:9223372036854775807", "24323;5;29696000:120001" }) {
             at("2026-12-20T12:00:00Z");
             disk.put("count", bad);
             assertEquals(bad, "limit", meter().take(1));

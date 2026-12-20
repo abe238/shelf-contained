@@ -24,8 +24,10 @@ final class CloudVoice implements Speaker.Engine {
         /** How long the clip is, in milliseconds. Zero or less when the player does not know. */
         void started(long ms);
         void done();
-        /** The file is no sound that can be played. */
+        /** The file is no sound that can be played. It is deleted. */
         void broken();
+        /** The player cannot go on, and that says nothing about the file. It stays. */
+        void failed();
     }
 
     /** What else may want the speaker: focus and headphones, with the rules of the voice of the device. Tells Speaker.Events itself. */
@@ -67,9 +69,9 @@ final class CloudVoice implements Speaker.Engine {
     private final Speaker.Events events;
     private final Main main;
     private volatile boolean closed;
+    private volatile Cloud.Reading reading;  // Made on main. close() ends it from any thread.
 
     // Main only from here on.
-    private Cloud.Reading reading;
     private final ArrayDeque<Piece> queue = new ArrayDeque<>();
     private boolean playing;
     private int watch;  // Counts the limits of time. Only the last one is in force.
@@ -89,8 +91,12 @@ final class CloudVoice implements Speaker.Engine {
     @Override public void open(String lang, Speaker.Opened done) {
         later(() -> {
             sound.watch();
-            reading = cloud.begin(book);
-            reading.voice(lang, (code, voice) -> later(() -> {
+            final Cloud.Reading r = reading = cloud.begin(book);
+            if (closed) {  // close() came in between, and may have found no reading to end.
+                r.end();
+                return;
+            }
+            r.voice(lang, (code, voice) -> later(() -> {
                 if (!code.isEmpty()) {
                     finish();
                     events.fallback("", code);
@@ -131,14 +137,17 @@ final class CloudVoice implements Speaker.Engine {
         }
         playing = true;
         final Heard heard = new Heard() {
+            private boolean over;  // A clip has one end, whatever the player says after it.
+
             @Override public void started(long ms) {
-                if (closed) return;
+                if (closed || over) return;
                 limit(this, MARGIN + (ms > 0 ? ms : LONGEST));
                 events.started(p.id);
             }
 
             @Override public void done() {
-                if (closed) return;
+                if (closed || over) return;
+                over = true;
                 playing = false;
                 watch++;
                 queue.poll();
@@ -147,19 +156,26 @@ final class CloudVoice implements Speaker.Engine {
             }
 
             @Override public void broken() {
-                if (closed) return;
+                if (closed || over) return;
+                over = true;
                 reading.broken(p.clip);
                 give(p, "damaged");
             }
+
+            @Override public void failed() {
+                if (closed || over) return;
+                over = true;
+                give(p, "player");
+            }
         };
         limit(heard, MARGIN);
-        player.play(p.clip, heard);
+        try { player.play(p.clip, heard); } catch (RuntimeException e) { heard.failed(); }
     }
 
-    /** A player that says nothing more would leave the reading silent for good. After this time its clip counts as broken. */
+    /** A player that says nothing more would leave the reading silent for good. After this time the voice of the device goes on. */
     private void limit(Heard heard, long ms) {
         final int mine = ++watch;
-        main.after(ms, () -> { if (mine == watch) heard.broken(); });
+        main.after(ms, () -> { if (mine == watch) heard.failed(); });
     }
 
     private void give(Piece p, String code) {
@@ -167,8 +183,11 @@ final class CloudVoice implements Speaker.Engine {
         events.fallback(p.id, code);
     }
 
+    /** Nothing more is sent from here on, also when main is busy. */
     @Override public void close() {
         closed = true;
+        Cloud.Reading r = reading;
+        if (r != null) r.end();
         main.execute(this::finish);
     }
 

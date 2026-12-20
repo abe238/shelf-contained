@@ -113,7 +113,16 @@ public final class FakeGoogle implements Closeable {
         speech = (t, r) -> { if (t.equals(text)) error(r, http, status, reason); else well.answer(t, r); };
     }
 
+    /** The answer to this text waits. */
+    public void hold(String text, java.util.concurrent.CountDownLatch go) {
+        Speech well = speech;
+        speech = (t, r) -> { if (t.equals(text)) go.await(5, java.util.concurrent.TimeUnit.SECONDS); well.answer(t, r); };
+    }
+
     public void offline() { online.setOffline(true); }
+
+    /** How many connections were asked for. */
+    public int dialed() { return addresses.size(); }
 
     public static String read(File clip) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();

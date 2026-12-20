@@ -179,6 +179,80 @@ public class CloudTest {
             };
             assertEquals(what.equals("switch") ? "offline" : what, clip(r, "text"));
             assertEquals(Collections.emptyList(), g.said());
+            assertEquals(what + ": nothing went out, so nothing is counted", 0, used());
+        }
+    }
+
+    /** After Delete all clips the sound can be asked for again, also of a clip that could not be played. */
+    @Test public void clearForgetsWhatWasBroken() throws Exception {
+        Cloud.Reading r = reading();
+        Heard h = new Heard();
+        r.clip("x", h);
+        h.next();
+        r.broken(h.file);
+        assertEquals("damaged", clip(reading(), "x"));
+        g.cloud.clear(() -> { });
+        assertEquals("x", clip(reading(), "x"));
+        assertEquals(2, g.said().size());
+    }
+
+    /** A book is removed while its last piece is still on its way, and another book is read by now. */
+    @Test public void removingOneBookDoesNotEndAnother() throws Exception {
+        CountDownLatch asked = new CountDownLatch(1), go = new CountDownLatch(1);
+        Cloud.Reading a = reading();
+        g.speech = (text, r) -> {
+            if (text.equals("first")) { asked.countDown(); go.await(5, TimeUnit.SECONDS); }
+            r.send(200, "", FakeGoogle.sound(text));
+        };
+        Heard first = new Heard();
+        a.clip("first", first);
+        assertTrue(asked.await(5, TimeUnit.SECONDS));
+        a.end();
+        Cloud.Reading b = g.cloud.begin("aaaaaaaaaaaaaaaa");
+        g.cloud.remove(BOOK);
+        assertEquals("removed", first.next());
+        go.countDown();
+        assertEquals("en-US-Wavenet-A", voice(b, "en"));
+        assertEquals("second", clip(b, "second"));
+        g.cloud.remove("aaaaaaaaaaaaaaaa");
+        assertEquals("removed", clip(b, "third"));
+    }
+
+    // ---- a request has an end
+
+    /** A server that never gets to the end of its headers, its answer, or of listening. Every read is short enough for the limit of one read.
+     * The text is as long as the longest request. It fits in the buffers of the system, so writing it does not wait for a deaf server. */
+    @Test public void aRequestThatNeverEndsIsCut() throws Exception {
+        for (String how : new String[] { "headers", "body", "deaf" }) {
+            javax.net.ssl.SSLServerSocket s = (javax.net.ssl.SSLServerSocket) Certs.get().good.getServerSocketFactory().createServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"));
+            Thread t = new Thread(() -> {
+                try (javax.net.ssl.SSLSocket c = (javax.net.ssl.SSLSocket) s.accept()) {
+                    c.startHandshake();
+                    java.io.OutputStream out = c.getOutputStream();
+                    if (how.equals("deaf")) Thread.sleep(20000);
+                    out.write(("HTTP/1.1 200 OK\r\n" + (how.equals("body") ? "Content-Length: 100000\r\n\r\n" : "")).getBytes("UTF-8"));
+                    for (int i = 0; i < 400; i++) {
+                        out.write((how.equals("body") ? "x" : "X-" + i + ": y\r\n").getBytes("UTF-8"));
+                        out.flush();
+                        Thread.sleep(50);
+                    }
+                } catch (Exception gone) { }
+            });
+            t.setDaemon(true);
+            t.start();
+            Fetcher f = new Fetcher(Certs.get().client(), "Test/1", Address.RULES, 5000, 15000, 0) {
+                @Override java.net.HttpURLConnection dial(Address at) throws java.io.IOException { return (java.net.HttpURLConnection) new java.net.URL("https://localhost:" + s.getLocalPort() + at.path).openConnection(); }
+            };
+            long start = System.nanoTime();
+            try {
+                f.speech(new byte[10000], "key", "a", "b", 700, () -> { }, new Call("", "", ""));
+                fail(how);
+            } catch (Failure e) {
+                assertEquals(how, "no_answer", e.code);
+            }
+            long ms = (System.nanoTime() - start) / 1000000;
+            assertTrue(how + " took " + ms, ms < 4000);
+            s.close();
         }
     }
 

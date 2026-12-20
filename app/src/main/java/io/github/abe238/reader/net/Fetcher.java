@@ -11,6 +11,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
 import java.util.Collection;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -109,7 +113,8 @@ class Fetcher {
      * fixed as well, which keeps the platform from sending the same text, and so the same cost, a second time on its own.
      */
     Answer speech(byte[] text, String key, String app, String cert, int maxMs, Gate gate, Call call) throws Failure {
-        long end = System.nanoTime() + maxMs * 1000000L;
+        // Each read has a limit of its own, but a server that sends a byte now and then never reaches it. Stopping the call closes the connection.
+        ScheduledFuture<?> end = CLOCK.schedule(() -> { call.stop("no_answer"); }, maxMs, TimeUnit.MILLISECONDS);
         HttpURLConnection c = null;
         try {
             call.check();
@@ -138,7 +143,6 @@ class Fetcher {
             byte[] b = new byte[16384];
             try {
                 for (int n; in != null && (n = in.read(b)) > 0;) {
-                    if (System.nanoTime() > end) throw new Failure("no_answer");
                     out.write(b, 0, n);
                     if (status != 200 && out.size() > MAX_ERROR) break;
                 }
@@ -153,9 +157,16 @@ class Fetcher {
             call.check();
             throw new Failure("no_answer");
         } finally {
-            if (c != null) c.disconnect();
+            end.cancel(false);
+            if (c != null && call.live()) c.disconnect();  // A stopped call closes it on a thread of its own, and that can take as long as the server likes.
         }
     }
+
+    private static final ScheduledExecutorService CLOCK = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "net-clock");
+        t.setDaemon(true);
+        return t;
+    });
 
     private Body open(Address from, Collection<String> origins, Login login, Call call, boolean feed, Progress progress) throws Failure {
         Address at = from;

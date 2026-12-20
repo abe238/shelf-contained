@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,8 @@ public class CloudVoiceTest {
     private ExecutorService main;
     private final List<Runnable> limits = new CopyOnWriteArrayList<>();  // What would run after a while, in order.
     private final List<Long> times = new CopyOnWriteArrayList<>();
+    private volatile Runnable opening = () -> { };
+    private volatile boolean twice, throwing;  // A player that reports an end again, or throws.
     private volatile boolean dead;  // The player begins and says nothing more.
     private final List<String> log = new CopyOnWriteArrayList<>(), spoken = new CopyOnWriteArrayList<>();
     private volatile CloudVoice.Heard waiting;
@@ -52,8 +55,10 @@ public class CloudVoiceTest {
                     h.broken();
                     return;
                 }
+                if (throwing) throw new IllegalStateException("player");
                 spoken.add(text);
                 h.started(3000);
+                if (twice) { h.done(); h.done(); h.broken(); h.started(1); return; }
                 if (dead) return;
                 if (hold) waiting = h; else main.execute(h::done);
             }
@@ -63,7 +68,7 @@ public class CloudVoiceTest {
         CloudVoice.Sound sound = new CloudVoice.Sound() {
             private boolean held;
 
-            @Override public void watch() { held = true; open++; }
+            @Override public void watch() { held = true; open++; opening.run(); }
 
             @Override public boolean take() { return !refuse; }
 
@@ -227,7 +232,7 @@ public class CloudVoiceTest {
         assertEquals(Arrays.asList("One."), google.said());
     }
 
-    /** A player that dies without a word: its clip counts as broken after its length and ten seconds, and limits of clips that ended do nothing. */
+    /** A player that dies without a word: the voice of the device goes on after the length of the clip and ten seconds. The clip stays. Limits of clips that ended do nothing. */
     @Test public void aPlayerThatSaysNothingMore() throws Exception {
         CloudVoice v = ready("open en-US-Wavenet-A 1200");
         v.say("0", "One.");
@@ -241,9 +246,74 @@ public class CloudVoiceTest {
         settle();
         assertEquals("start 1", log.get(log.size() - 1));
         main.execute(limits.get(3));
-        until("fallback 1 damaged");
+        until("fallback 1 player");
         settle();
         assertEquals(0, open);
+        dead = false;
+        log.clear();
+        ready("open en-US-Wavenet-A 1200").say("0", "Two.");
+        until("done 0");
+        assertEquals(Arrays.asList("One.", "Two."), google.said());
+    }
+
+    /** Stop while the main thread has no time: what waits behind the piece on its way is not sent. */
+    @Test public void closeDoesNotWaitForTheMainThread() throws Exception {
+        CountDownLatch busy = new CountDownLatch(1), go = new CountDownLatch(1);
+        google.hold("One.", go);
+        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        sayAll(v);
+        for (long end = System.nanoTime() + 5000000000L; google.said().isEmpty() && System.nanoTime() < end;) Thread.sleep(2);
+        settle();
+        main.execute(() -> { try { busy.await(10, TimeUnit.SECONDS); } catch (InterruptedException e) { } });
+        v.close();
+        go.countDown();
+        Thread.sleep(300);
+        assertEquals(Arrays.asList("One."), google.said());
+        busy.countDown();
+        settle();
+        assertEquals(0, open);
+    }
+
+    /** Stop just while the reading begins. */
+    @Test public void closeDuringOpenAsksForNothing() throws Exception {
+        CloudVoice[] v = new CloudVoice[1];
+        opening = () -> {
+            main.execute(() -> { try { Thread.sleep(300); } catch (InterruptedException e) { } });
+            v[0].close();
+        };
+        v[0] = voice();
+        int before = google.dialed();
+        v[0].open("en", (code, name, max) -> log.add("opened"));
+        Thread.sleep(50);
+        settle();
+        assertEquals(before, google.dialed());
+        assertFalse(log.contains("opened"));
+        assertEquals(0, open);
+    }
+
+    @Test public void everyClipHasOneEnd() throws Exception {
+        twice = true;
+        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        for (int i = 0; i < 3; i++) v.say("" + i, TEXT.get(i));
+        until("done 2");
+        settle();
+        assertEquals(Arrays.asList("open en-US-Wavenet-A 1200", "start 0", "done 0", "start 1", "done 1", "start 2", "done 2"), log);
+        v.close();
+    }
+
+    /** It says nothing about the file, so the clip that was paid for stays, and the next Play has it. */
+    @Test public void aPlayerThatThrowsLeavesTheClip() throws Exception {
+        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        throwing = true;
+        sayAll(v);
+        until("fallback 0 player");
+        settle();
+        assertEquals(0, open);
+        throwing = false;
+        log.clear();
+        ready("open en-US-Wavenet-A 1200").say("0", "One.");
+        until("done 0");
+        assertEquals(1, java.util.Collections.frequency(google.said(), "One."));
     }
 
     /** Both folders have the same class, and only the one of the release may play. */
