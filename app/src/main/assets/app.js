@@ -14,7 +14,7 @@
   var put = function (k, v) { Native.store(k, JSON.stringify(v)); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  function usual(s) { return { size: s.size || 19, font: s.font || 'literata', bright: s.bright == null ? -1 : s.bright, warm: s.warm || 0, sort: s.sort || 'recent', theme: s.theme || 'day' }; }
+  function usual(s) { return { size: s.size || 19, font: s.font || 'literata', bright: s.bright == null ? -1 : s.bright, warm: s.warm || 0, sort: s.sort || 'recent', theme: s.theme || 'day', awake: s.awake === true }; }
   var set = usual(get('settings', {}));
   var places = get('places', {}), books = [], info = {};
 
@@ -85,10 +85,10 @@
   function speak(t) { if (t === said) return; said = t; $('said').textContent = t; } // For screen readers. Nothing shows.
   function afterKeys() { setTimeout(function () { Native.fullScreen(); }, 350); } // The keyboard brought the bars back.
 
-  // The screen stays on while a page is being read or a book is coming. Ten minutes without a touch count as no longer reading.
+  // The screen stays on while a page is being read or a book is coming. Ten minutes without a touch count as no longer reading, unless the person asked to keep the screen on while a book is open.
   var stay = {}, idleTimer;
   function awake(why, on) { stay[why] = on; Native.awake(!!(stay.reading || stay.getting)); }
-  function touched() { if (!book) return; if (!stay.reading) awake('reading', true); clearTimeout(idleTimer); idleTimer = setTimeout(function () { awake('reading', false); }, window.idleMs || 600000); }
+  function touched() { if (!book) return; if (!stay.reading) awake('reading', true); clearTimeout(idleTimer); if (!set.awake) idleTimer = setTimeout(function () { awake('reading', false); }, window.idleMs || 600000); }
   ['touchstart', 'click', 'keydown'].forEach(function (n) { $('reader').addEventListener(n, touched, { passive: true }); });
 
   // ---------------------------------------------------------------- favorites
@@ -701,10 +701,11 @@
   $('home').onclick = closeBook;
   $('prev').onclick = function () { turn(-1); tell(); }; $('next').onclick = function () { turn(1); tell(); }; $('show').onclick = function (e) { e.stopPropagation(); chrome(true); $('home').focus(); };
   function tell() { setTimeout(function () { if (book && !busy) speak(chapterName() + ', ' + $('pct').textContent + ', page ' + (page + 1) + ' of ' + pages + ' in this chapter'); }, 500); }
-  function controls() { $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); }
+  function controls() { $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); }
   function resize(n) { n = Math.max(15, Math.min(27, n)); if (n === set.size || busy) return controls(); set.size = n; put('settings', set); controls(); reflow(); }
   $('smaller').onclick = function () { resize(+$('size').value - 1); }; $('larger').onclick = function () { resize(+$('size').value + 1); };
   $('size').onchange = function () { resize(+this.value); };
+  $('stayon').onclick = function () { set.awake = !set.awake; put('settings', set); controls(); touched(); }; // Turned off, the usual ten minutes start now.
   $('fonts').onclick = function (e) { var f = e.target.getAttribute('data-f'); if (!f || busy) return; save(); var my = ++token; busy = true; faces(f).then(function () { if (my !== token) return; busy = false; set.font = f; put('settings', set); controls(); reflow(); }); };
   // Auto uses the room-light sensor. The gap between the two levels stops it from flickering back and forth.
   var dark = get('night', false), nightTimer = 0;

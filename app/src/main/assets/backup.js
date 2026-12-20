@@ -55,7 +55,7 @@ var Backup = (function () {
   });
   function oneOf(l) { return function (v) { return l.indexOf(v) >= 0; }; }
   var SETTINGS = { size: function (v) { return whole(v, 15, 27); }, font: oneOf(['literata', 'newsreader', 'vollkorn']), theme: oneOf(['day', 'night', 'auto']),
-    bright: function (v) { return v === -1 || part(v); }, warm: part, sort: oneOf(['recent', 'title', 'author']) };
+    bright: function (v) { return v === -1 || part(v); }, warm: part, sort: oneOf(['recent', 'title', 'author']), awake: function (v) { return typeof v === 'boolean'; } };
   var settings = checked(function () { return {}; }, isObject, function (out, v, lost) {
     Object.keys(SETTINGS).forEach(function (k) { if (v[k] === undefined) return; if (SETTINGS[k](v[k])) out[k] = v[k]; else lost(); });
   });

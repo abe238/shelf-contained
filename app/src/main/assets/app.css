@@ -129,10 +129,10 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .ends #where{flex:1;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ends #pct2{width:auto;margin-left:12px}
 .ser{font:17px/1 literata,serif;padding:12px 14px 12px 0}.ser.big{font-size:29px;padding:8px 0 8px 14px}
-#fonts,#themes{display:flex;margin:8px -4px 10px}
+#fonts,#themes,#stay{display:flex;margin:8px -4px 10px}
 #themes button{font-size:15px!important;padding:10px 2px!important}
-#fonts button,#themes button{flex:1;margin:0 4px;padding:12px 2px;border-radius:6px;border:1px solid var(--edge);font-size:17px}
-#fonts button.on,#themes button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+#fonts button,#themes button,#stay button{flex:1;margin:0 4px;padding:12px 2px;border-radius:6px;border:1px solid var(--edge);font-size:17px}
+#fonts button.on,#themes button.on,#stay button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
 [data-f=literata]{font-family:literata!important}[data-f=newsreader]{font-family:newsreader!important}[data-f=vollkorn]{font-family:vollkorn!important}
 input[type=range]{-webkit-appearance:none;flex:1;width:100%;min-width:0;height:40px;background:none;outline:0}
 input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--line)}
