@@ -443,7 +443,6 @@
     $('c').className = animate ? 'turn' : '';
     $('c').style.transform = 'translate3d(' + -page * W + 'px,0,0)';
     label();
-    if (window.Shelf && Shelf.read.moved) Shelf.read.moved();
   }
   function imagesReady(my) { // A picture that comes later still moves the text, so the pages are counted again then.
     var w = [].filter.call($('c').getElementsByTagName('img'), function (i) { return !i.complete; });
@@ -475,7 +474,7 @@
       return imagesReady(my).then(function () {
         if (my !== token) return;
         if (moved()) measure(); // The screen was turned while the pictures loaded.
-        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); save();
+        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); save(); noteMove();
         // Only the neighbors stay in memory. Old tablets have little of it.
         Object.keys(cache).forEach(function (k) { if (/^\d+$/.test(k) && Math.abs(k - i) > 1) delete cache[k]; });
         setTimeout(function () { if (my === token && i + 1 < meta.spine.length) prepare(i + 1); }, 400);
@@ -551,7 +550,8 @@
     var p = places[book.id], at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
     p.done = !broken && chap === meta.spine.length - 1 && page === pages - 1; put('places', places);
   };
-  function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+  function step(p) { anchor = null; go(p, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); noteMove(); }
+  function noteMove() { if (window.Shelf && Shelf.read.moved) Shelf.read.moved(); } // A turn or a jump, not a new layout of the same text.
   function turn(d) {
     if (busy) return;
     if (page + d >= 0 && page + d < pages) { step(page + d); return; }
@@ -797,7 +797,8 @@
     turn: function (p) { if (p !== page) step(p); },
     open: function (i) { return show(i, { offset: 0 }); },
     hide: function () { chrome(false); },
-    moved: null // speak.js hears about every change of page.
+    touched: touched, // Keeps the screen on, and starts the ten minutes again.
+    moved: null // speak.js hears about every page turn and jump.
   };
 
   // For tests.

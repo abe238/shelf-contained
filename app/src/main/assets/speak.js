@@ -1,7 +1,7 @@
 'use strict';
 // Read aloud. Cuts a chapter into short pieces, hands them to the speech engine of the device a few at a time, and turns the pages along.
 // Places are character positions of the chapter text without our soft hyphens, the same as in places[] and find({offset}) of app.js,
-// so the page follows by position and not by page number, and a turned screen or a new text size cannot lose the place.
+// so the page follows by position and not by page number. A turned screen or a new text size does not end the reading: the next piece turns to its page.
 // Chunking and the controller know no page and no Native: speak.test.js runs them against fakes. Only the last block touches the page.
 var Speak = (function () {
   var B = typeof Backup !== 'undefined' ? Backup : require('./backup.js');
@@ -135,7 +135,7 @@ var Speak = (function () {
       ui: {
         playing: function (on) { icon.setAttribute('d', on ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z'); btn.setAttribute('aria-label', on ? 'Stop reading aloud' : 'Read aloud'); btn.setAttribute('aria-pressed', on); },
         say: function (t) { Shelf.card({ text: t }); },
-        awake: function () { Shelf.awake('reading', true); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does.
+        awake: function () { Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });
     btn.onclick = c.toggle; window.onSpeech = c.event; Shelf.read.moved = c.moved;

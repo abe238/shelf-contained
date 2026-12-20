@@ -251,6 +251,8 @@ public class SpeakerTest {
             java.util.Locale.setDefault(java.util.Locale.forLanguageTag("de-DE"));
             assertEquals("de", pick("", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
             assertEquals("de", pick(null, v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
+            assertEquals("de", pick("und", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
+            assertEquals("de", pick("x-garbage", v("en", "en", "US", false, false), v("de", "de", "DE", false, false)));
         } finally { java.util.Locale.setDefault(was); }
     }
 

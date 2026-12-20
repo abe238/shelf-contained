@@ -150,7 +150,8 @@ final class Speaker {
      * The result does not depend on the order of the list.
      */
     static Pick pick(List<Voice> all, String tag) {
-        Locale want = Locale.forLanguageTag((tag == null || tag.trim().isEmpty() ? Locale.getDefault().toLanguageTag() : tag.trim()).replace('_', '-'));
+        Locale parsed = Locale.forLanguageTag(tag == null ? "" : tag.trim().replace('_', '-'));
+        final Locale want = parsed.getLanguage().isEmpty() ? Locale.getDefault() : parsed;  // No language, or und, which the page treats as English too.
         List<Voice> same = new ArrayList<>();
         boolean online = false;
         for (Voice v : all) {
