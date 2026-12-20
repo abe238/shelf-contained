@@ -267,18 +267,18 @@ tools/sample.sh                             # builds the sample book again
 <p>For readers, the guide is <a href="read-aloud.md">read-aloud.md</a>. For the code:</p>
 <ul>
 <li><code>Speaker.Engine</code> is the seam. The voice of the device is one engine, and <code>CloudVoice</code> is another. The page does not know which one speaks.</li>
-<li>The cloud voice is off until a person turns it on, accepts a warning and gives a Google key of their own. When it fails, for any reason, the voice of the device goes on from the same piece, and the page says why once.</li>
-<li>It is the one exception to decisions 1 and 9 below: it connects while a book is open. It still goes through <code>net/Fetcher</code>, to <code>texttospeech.googleapis.com</code> only, without redirects, and Offline stops it.</li>
-<li>The key lies encrypted under a Keystore key. It is never given back to the page, logged, put in an address or saved in a backup.</li>
-<li>Characters are counted on the device before a request is sent, per month in Pacific time and per kind of voice. A failed request counts too. A paid request is never tried again by itself.</li>
-<li>Clips are kept in <code>files/aloud/&lt;book id&gt;/</code>, named by a hash of the voice and the text, 500 MB in all. They go with the book.</li>
+<li>The cloud voice is off until a person turns it on, accepts a warning and gives a Google key of their own. When a piece fails, for any reason, the failure is reported when that piece is next to be heard. The voice of the device goes on at its first letter until the next Play, and the page says why once.</li>
+<li>It is the one exception to decisions 1 and 9 below: it connects while a book is open, only between Play and Stop, and only with consent, a key and Offline off. It still goes through <code>net/Fetcher</code>, to <code>texttospeech.googleapis.com</code> only, without redirects, and Offline stops it.</li>
+<li>The key is typed into a native dialog and never passes through the page. It lies encrypted under a Keystore key. It is never logged, put in an address or saved in a backup.</li>
+<li>Characters are counted on the device before a request is sent, per month in Pacific time. Only WaveNet voices are used, so there is one counter. The limit is 3,500,000, can be lowered, and is never above 3,900,000. A brake stops at 60,000 in an hour. A failed request counts too. The page and a restored backup cannot write the counter, the limit or the consent. A paid request is never tried again by itself.</li>
+<li>Clips are kept in <code>files/aloud/&lt;book id&gt;/</code>, named by a hash of the voice and the text, 500 MB in all. They go with the book, or all at once with Delete all clips. A clip that arrives after Stop is still saved.</li>
 <li>No test and no debug build makes a sound, and no test uses a real key.</li>
 </ul>
 
 <h2 id="decisions">Architecture decisions for a new coding agent</h2>
 <p>Read this before you change anything. Each line is a rule of the project.</p>
 <ol>
-<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects.</li>
+<li>Only <code>net/Fetcher.java</code> opens connections, only after a tap, and only while the app is on the screen. The WebView never connects. One exception while a book is open: the <a href="#aloud">cloud voice</a>.</li>
 <li>The page never gets a web address from a catalog, and never the origin of a book. It gets opaque handles and hashes. Never add an address to an answer. The one address the page holds is the one a person typed or shared.</li>
 <li>Every book enters through <code>Importer</code>. Never write into <code>books/</code> anywhere else.</li>
 <li>A book's id is the hash of its file. A check mark needs the same source entry. The same title and author alone do not count.</li>
@@ -286,7 +286,7 @@ tools/sample.sh                             # builds the sample book again
 <li>JavaScript and CSS must run in Chrome 60: <code>var</code>, <code>function</code>, no arrow functions, no <code>async</code>, no <code>?.</code>, no CSS grid, no flex <code>gap</code>. Java must run on API 23. The page test runs in a new Chrome and does not catch this. <code>syntax.test.js</code> does.</li>
 <li>Text from outside goes in with <code>textContent</code>. Never <code>innerHTML</code>, except for fixed icons written in the code.</li>
 <li>Every stored offset counts the characters of a chapter without the soft hyphens the app adds. Page numbers change with the size and are never stored.</li>
-<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
+<li>Opening a book, Offline, Cancel and leaving the screen stop all network work. After that, only the <a href="#aloud">cloud voice</a> may connect while the book is open. A call that is stopped before the last byte of a download adds nothing. A download whose last byte has arrived is still added.</li>
 <li>Network calls and imports return at once and answer later. <code>open(id)</code> and <code>library()</code> answer directly. Never do network work or a long loop inside a bridge method.</li>
 <li>Stored data and backup files are read only through the checks in <code>backup.js</code>. Restore adds and never removes. It is written in one commit or not at all.</li>
 <li><code>MainActivity</code> has no unit tests. A change there needs a check on an emulator.</li>

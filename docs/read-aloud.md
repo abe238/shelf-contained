@@ -59,16 +59,20 @@ Still here? You do this once, and a computer makes it easier.
 
 ### What is free
 
-| Voice | Free each month | After that | The app stops at |
-| --- | --- | --- | --- |
-| WaveNet (the one to pick) | 4 million characters | $4 per million | 3,500,000 |
-| Neural2 | 1 million characters | $16 per million | 900,000 |
+The app uses Google's WaveNet voices, and no others.
 
-([Google's prices](https://cloud.google.com/text-to-speech/pricing), in US dollars.) Spaces and line breaks count. For scale, *Pride and Prejudice* is about 730,000 characters. The app's limit leaves room for about four of those a month with WaveNet, or one with Neural2.
+| | Characters a month |
+| --- | --- |
+| Free from Google | 4,000,000, then $4 for each million |
+| The app stops at | 3,500,000. You can lower that. You can raise it to 3,900,000 and no further. |
 
-The last column is the app's own limit, and you can change it. The app counts before it sends. At the limit it goes back to the voice of your device. It only knows about itself: a second tablet, or anything else that uses the same billing account, is not in the count.
+([Google's prices](https://cloud.google.com/text-to-speech/pricing), in US dollars.) Spaces and line breaks count. For scale, *Pride and Prejudice* is about 730,000 characters, so the limit leaves room for about four of those a month.
 
-Replays cost nothing while the app still has the sound. It keeps up to 500 MB, drops the oldest book first, and you can delete it all. Hearing a deleted page again costs again.
+The app counts before it sends, and a request that fails counts too. There is also a brake: 60,000 characters in an hour, in case something goes round in circles. At the limit or the brake, the voice of your device goes on.
+
+**The app counts this device only.** A second tablet, or another app on the same Google account, is not in the count. Two tablets can pass the free amount together while each one thinks it is being good.
+
+Replays cost nothing while the app still has the sound. It keeps up to 500 MB and drops the oldest book first. Hearing a deleted page again costs again.
 
 ### Step 1: Make a project
 
@@ -92,17 +96,18 @@ Google asks you to link a billing account to a new project. Text-to-Speech needs
 
 A key is a long password that spends your money. So this one gets to do a single job, for a single app.
 
-1. Open [Credentials](https://console.cloud.google.com/apis/credentials). Click **Create credentials**, then **API key**.
-2. Under **API restrictions**, choose **Restrict key** if it asks, then **Cloud Text-to-Speech API** and nothing else.
-3. Under **Application restrictions**, choose **Android apps**. Click **Add** and fill in:
+1. In a book, open the **Voices** card in the app. It shows the fingerprint of the app (SHA-1). Keep it in view.
+2. On the computer, open [Credentials](https://console.cloud.google.com/apis/credentials). Click **Create credentials**, then **API key**.
+3. Under **API restrictions**, choose **Restrict key** if it asks, then **Cloud Text-to-Speech API** and nothing else. **This is the limit that really protects the key.** Whoever finds it can use this one service and no other.
+4. Under **Application restrictions**, choose **Android apps**. Click **Add** and fill in:
    - Package name: `io.github.abe238.reader`
-   - SHA-1 certificate fingerprint: **[TBD: the SHA-1 of the release certificate goes here before this page is published]**
-4. Click **Done**, then **Create**. Leave the service account box alone.
-5. Copy the key. Do not email it, post it, or put it in a screenshot.
+   - SHA-1 certificate fingerprint: copy it from the **Voices** card
+5. Click **Done**, then **Create**. Leave the service account box alone.
+6. Copy the key. Do not email it, post it, or put it in a screenshot.
 
 If you already made the key, click its name in the list, set both restrictions there, and click **Save**. ([Google's steps](https://docs.cloud.google.com/docs/authentication/api-keys))
 
-Two honest notes. The fingerprint belongs to the app file from [our releases](https://github.com/abe238/shelf-contained/releases), so an app that you built yourself needs the fingerprint of your own key. And Google says the Android restriction is easy to get around. Treat the key as a secret anyway.
+The Android limit is a lock on a garden gate: Google itself says it is easy to get around. Set it anyway, and treat the key as a secret. The card shows the fingerprint of the app that you really have, so this also works for an app that you built yourself.
 
 ### Step 5: Set an alarm for money
 
@@ -118,17 +123,22 @@ Two honest notes. The fingerprint belongs to the app file from [our releases](ht
 
 1. In a book, open the **Voices** card and turn on the cloud voice.
 2. Read the warning. Accept it if you agree.
-3. Paste the key. Pick **WaveNet**. Keep the monthly limit, or lower it.
-4. Tap **Play**.
+3. Android opens a small window for the key. Put it there. The window hides the key, blocks screenshots, and keeps it away from the page that shows your book.
+4. Keep the monthly limit, or lower it.
+5. Tap **Play**. A small line shows how many characters you have used this month.
 
-If the cloud voice cannot read, the voice of your device takes over from the same sentence, and the app tells you why once. That happens with no internet, **Offline** on, a refused key, the limit reached, or a language that Google has no such voice for.
+If the cloud voice cannot read, the app goes on with the voice of the device until the next **Play**, and tells you why once. No words are skipped. That happens with no internet, **Offline** on, a refused key, the limit or the brake reached, or a language that Google has no WaveNet voice for.
 
 ### What goes to Google
 
 - The text, a short piece at a time, up to two pieces ahead of what you hear.
-- The language and the voice you picked.
+- The language and the name of the voice.
 - Your key, and the package name and fingerprint of the app, so that the leash works.
 - Your IP address, as with any connection.
+
+It goes there only between **Play** and stop. Closing the book, stopping or **Offline** cancels what is on its way. Text that has already left is already at Google, and may count as used.
+
+On Android 6, a security certificate that somebody installed on the device can let them read this traffic, key included. Newer versions do not trust such certificates here. If the old tablet came from a workplace or a stranger, reset it first.
 
 The app does not send the title, the author, your library or your place in the book as such. The text itself may well give the book away. [Google says](https://docs.cloud.google.com/text-to-speech/docs/data-logging) that it does not log the text or the audio of this service.
 
@@ -137,6 +147,6 @@ On your device, the key is stored encrypted. The app never shows it again and ne
 ### Turn it off
 
 - **For now:** turn the cloud voice off on the **Voices** card. Or tap **Offline**, which stops every connection.
-- **On this device for good:** tap **Remove key**. Tap **Delete** next to the saved sound if you want that space back.
+- **On this device for good:** tap **Remove key**. Tap **Delete all clips** if you want the space of the saved sound back.
 - **At Google:** delete the key on the [Credentials](https://console.cloud.google.com/apis/credentials) page. Do this if the tablet is lost or the key got out. Removing the key from the app does not cancel it at Google.
 - **Everything:** find **Cloud Text-to-Speech API** in the [API Library](https://console.cloud.google.com/apis/library) and click **Disable API**. Or [disable billing](https://docs.cloud.google.com/billing/docs/how-to/modify-project) for the project. What you used before that is still billed.
