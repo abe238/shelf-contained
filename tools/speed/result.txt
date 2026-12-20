@@ -1,6 +1,6 @@
 # Written by tools/speed/speed.mjs. Each line: what, the release before, this code. Milliseconds, and KB for memory.
-old 1.2.0
-code 763234df02feb0f10822005314cc74b226d7e3d5
-turn 154 89
-open 1607 1466
-memory 76891 74191
+old 1.2.1
+code 79e20a19635953f682fb171955b7c12691925b8c
+turn 89 94
+open 1497 1489
+memory 72490 75246
