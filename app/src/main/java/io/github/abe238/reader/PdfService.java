@@ -18,7 +18,6 @@ import android.os.IBinder;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
-import android.os.RemoteException;
 import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
@@ -46,7 +45,7 @@ public class PdfService extends Service {
     private long most, until;  // Bytes, and the time when a question has taken too long, or 0 while there is none.
     private PdfRenderer pdf;
     private PdfRenderer.Page page;
-    private Bitmap bitmap;
+    private Bitmap bitmap, whole;  // What is sent, and the whole page that parts are cut from on Android 6.
     private ByteBuffer pixels;
     private Boolean skew;  // Whether this page is drawn in the wrong place when a part of it is asked for.
 
@@ -57,7 +56,7 @@ public class PdfService extends Service {
         watch = new Handler(t.getLooper());
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
-        most = Math.max(160L << 20, m.totalMem / 8);
+        most = Math.min(512L << 20, Math.max(160L << 20, m.totalMem / 8));
         try { memory = new RandomAccessFile("/proc/self/statm", "r"); } catch (IOException x) { end(); }
     }
 
@@ -90,16 +89,12 @@ public class PdfService extends Service {
 
     /** Android hands over questions that wait for no reply one after the other, so this needs no thread and no lock. */
     private final Binder questions = new Binder() {
-        @Override protected boolean onTransact(int code, Parcel in, Parcel reply, int flags) throws RemoteException {
-            if (code == HELLO) {  // The other side learns from Android, not from us, who answers.
-                Parcel p = Parcel.obtain();
-                try { return in.readStrongBinder().transact(HELLO, p, null, 0); } finally { p.recycle(); }
-            }
+        @Override protected boolean onTransact(int code, Parcel in, Parcel reply, int flags) {
             if (BuildConfig.DEBUG && code > DRAW) {  // For the test screen. There is nothing of it in a release.
                 try { return (Boolean) Class.forName("io.github.abe238.reader.PdfHooks").getMethod("run", int.class, Parcel.class, Parcel.class).invoke(null, code, in, reply); }
                 catch (ReflectiveOperationException x) { return false; }
             }
-            if (code < OPEN || code > DRAW) return false;
+            if (code < HELLO || code > DRAW) return false;
             watch((code == OPEN ? PdfPages.OPEN_MS : PdfPages.PAGE_MS) + 5000);
             try (FileOutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(in.readFileDescriptor())) { answer(code, in, out.getChannel()); }
             catch (IOException gone) { }  // Nobody waits for this any more.
@@ -111,18 +106,26 @@ public class PdfService extends Service {
     private void answer(int code, Parcel in, FileChannel out) throws IOException {
         int say = OK, a = 0, b = 0;
         try {
-            if (code == OPEN) {
+            if (code == HELLO) {
+                a = Process.myUid();
+                b = Process.myPid();
+            } else if (code == OPEN) {
+                shut();
+                if (pdf != null) pdf.close();
+                pdf = null;
                 pdf = new PdfRenderer(in.readFileDescriptor());
                 a = pdf.getPageCount();
             } else {
                 turn(in.readInt());
                 a = page.getWidth();
                 b = page.getHeight();
+                if (a < 1 || b < 1) throw new IOException("no size");
                 if (code == DRAW) draw(in.readInt(), in.readInt(), in.readInt(), in.readInt(), in.readInt(), in.readInt());
             }
         }
         catch (SecurityException x) { say = LOCKED; }
-        catch (Exception | OutOfMemoryError x) { say = DAMAGED; }
+        catch (Exception x) { say = DAMAGED; }
+        catch (OutOfMemoryError x) { end(); }  // That says nothing about the page. A new process may have room for it.
         ByteBuffer head = ByteBuffer.allocate(12);
         head.putInt(say).putInt(a).putInt(b).flip();
         send(out, head);
@@ -134,10 +137,16 @@ public class PdfService extends Service {
     /** The page stays open, because its size is asked for first and it may take long to read. */
     private void turn(int n) {
         if (page != null && page.getIndex() == n) return;
-        if (page != null) page.close();
-        page = null;
-        skew = null;
+        shut();
         page = pdf.openPage(n);
+    }
+
+    private void shut() {
+        if (page != null) page.close();
+        if (whole != null) whole.recycle();
+        page = null;
+        whole = null;
+        skew = null;
     }
 
     /** A part of the page, w x h pixels from x, y on, of a page that is wide x high pixels as a whole. */
@@ -145,10 +154,9 @@ public class PdfService extends Service {
         if (bitmap == null || bitmap.getWidth() != w || bitmap.getHeight() != h) {
             if (bitmap != null) bitmap.recycle();
             bitmap = null;
-            pixels = null;
             bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            pixels = ByteBuffer.allocateDirect(bitmap.getByteCount());
         }
+        if (pixels == null || pixels.capacity() < w * h * 4) pixels = ByteBuffer.allocateDirect(w * h * 4);
         bitmap.eraseColor(Color.WHITE);  // Most pages bring no paper of their own.
         if (x == 0 && y == 0 && w == wide && h == high) paint(bitmap, null);
         else if (Build.VERSION.SDK_INT >= 29 || !skewed()) {
@@ -157,11 +165,16 @@ public class PdfService extends Service {
             paint(bitmap, m);
         } else {  // Then the whole page is drawn, as sharp as four screens of pixels allow, and the part is cut from it.
             double z = Math.min(1, Math.sqrt(4.0 * w * h / wide / high));
-            Bitmap all = Bitmap.createBitmap(Math.max(1, (int) (wide * z)), Math.max(1, (int) (high * z)), Bitmap.Config.ARGB_8888);
-            all.eraseColor(Color.WHITE);
-            paint(all, null);
-            new Canvas(bitmap).drawBitmap(all, null, new Rect(-x, -y, wide - x, high - y), new Paint(Paint.FILTER_BITMAP_FLAG));
-            all.recycle();
+            int zw = Math.max(1, (int) (wide * z)), zh = Math.max(1, (int) (high * z));
+            if (whole == null || whole.getWidth() != zw || whole.getHeight() != zh) {  // Kept while a finger moves over the page.
+                if (whole != null) whole.recycle();
+                whole = null;
+                Bitmap all = Bitmap.createBitmap(zw, zh, Bitmap.Config.ARGB_8888);
+                all.eraseColor(Color.WHITE);
+                paint(all, null);
+                whole = all;
+            }
+            new Canvas(bitmap).drawBitmap(whole, null, new Rect(-x, -y, wide - x, high - y), new Paint(Paint.FILTER_BITMAP_FLAG));
         }
         pixels.clear();
         bitmap.copyPixelsToBuffer(pixels);
@@ -177,8 +190,10 @@ public class PdfService extends Service {
     }
 
     /**
-     * Android 6 forgets how a page is turned and cut when it draws with a matrix, and does not tell. So the page is drawn small in both
-     * ways. What differs is compared with the contrast of the page, which gives about the pixels it is moved by. Less than one is rounding.
+     * Android 6 forgets how a page is turned and cut when it draws with a matrix, and does not tell. So the page is drawn small in both ways.
+     * What differs, compared with the contrast of the page, gives about the pixels it is moved by. That misses a move along the lines of a
+     * ruled page, so the move is also worked out for each direction alone (least squares over the slopes). Less than two thirds is rounding,
+     * so a page of nothing but lines may still be off by up to 2 points when it is cut by as little.
      */
     private boolean skewed() {
         if (skew != null) return skew;
@@ -193,12 +208,19 @@ public class PdfService extends Service {
         }
         b.recycle();
         long off = 0, contrast = 0;
+        double xx = 1, yy = 1, xy = 0, xd = 0, yd = 0;
         for (int i = 0; i < w * h; i++) for (int c = 0; c < 24; c += 8) {
-            int p = seen[0][i] >> c & 255;
-            off += Math.abs(p - (seen[1][i] >> c & 255));
-            if (i % w > 0) contrast += Math.abs(p - (seen[0][i - 1] >> c & 255));
-            if (i >= w) contrast += Math.abs(p - (seen[0][i - w] >> c & 255));
+            int p = seen[0][i] >> c & 255, d = (seen[1][i] >> c & 255) - p;
+            int left = i % w > 0 ? seen[0][i - 1] >> c & 255 : p, up = i >= w ? seen[0][i - w] >> c & 255 : p;
+            off += Math.abs(d);
+            contrast += Math.abs(p - left) + Math.abs(p - up);
+            if (i % w == 0 || i % w == w - 1 || i < w || i >= w * h - w) continue;
+            double x = ((seen[0][i + 1] >> c & 255) - left) / 2.0, y = ((seen[0][i + w] >> c & 255) - up) / 2.0;
+            xx += x * x; yy += y * y; xy += x * y; xd += x * d; yd += y * d;
         }
-        return skew = off * 3 > contrast;
+        double all = (xx + yy) / 10000;  // Keeps a direction with next to no contrast from giving a wild number.
+        xx += all; yy += all;
+        double part = xx * yy - xy * xy, right = (xd * yy - yd * xy) / part, down = (yd * xx - xd * xy) / part;
+        return skew = off * 3 > contrast || Math.max(Math.abs(right), Math.abs(down)) > 2 / 3.0;
     }
 }

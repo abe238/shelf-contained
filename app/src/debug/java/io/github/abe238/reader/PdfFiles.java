@@ -64,11 +64,12 @@ final class PdfFiles {
     private static final String BOX = "/MediaBox[0 0 600 800]", FONT = "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>",
         SHADE = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceRGB/Coords[0 0 600 800]/Extend[true true]/Function<</FunctionType 2/Domain[0 1]/C0[1 1 0]/C1[0 1 1]/N 1.7>>>>>>";
 
-    static void numbered(File f, int n) throws IOException {
+    static void numbered(File f, int n) throws IOException { numbered(f, n, 0); }
+    static void numbered(File f, int n, int first) throws IOException {
         PdfFiles p = new PdfFiles();
         StringBuilder text = new StringBuilder("BT /F 11 Tf 40 360 Td 13 TL ");
         for (int i = 0; i < 25; i++) text.append("(The quick brown fox jumps over the lazy dog, and the dog does not mind it at all today.) ' ");
-        for (int i = 0; i < n; i++) p.page(BOX, FONT, number(i) + text + "ET");
+        for (int i = 0; i < n; i++) p.page(BOX, FONT, number(first + i) + text + "ET");
         p.save(f);
     }
 
@@ -113,6 +114,7 @@ final class PdfFiles {
         PdfFiles p = new PdfFiles();
         for (String s : SIZES) p.page("/MediaBox" + s, "", "0 g 0 0 50 50 re f");
         p.page(BOX, FONT, number(SIZES.length));
+        p.page("/MediaBox" + SIZES[0] + "/Rotate 180", "", "0 g 0 0 50 50 re f");
         p.save(f);
     }
 
@@ -130,14 +132,18 @@ final class PdfFiles {
         p.save(f);
     }
 
-    /** Text, then one smooth picture, each cut by a little more: this many points from the left, from below, and both. */
+    /** Text, lines across, lines down, then one smooth picture, each cut by a little more: this many points from the left, from below, and both. */
     static final int[] SHIFTS = { 0, 2, 3, 4, 6, 10, 20 };
     static void shifts(File f) throws IOException {
         PdfFiles p = new PdfFiles();
         StringBuilder t = new StringBuilder("0 g BT /F 11 Tf 60 700 Td 13 TL ");
         for (int i = 0; i < 45; i++) t.append("(The quick brown fox jumps over the lazy dog, and the dog does not mind it at all.) ' ");
-        for (int i = 0; i < 2; i++) for (int d : SHIFTS) for (int k = 0; k < 3; k++)
-            p.page("/MediaBox[0 0 610 810]/CropBox[" + (k == 1 ? 0 : d) + " " + (k == 0 ? 0 : d) + " " + (595.3 + (k == 1 ? 0 : d)) + " " + (789.6 + (k == 0 ? 0 : d)) + "]", FONT + SHADE, i == 0 ? t + "ET" : "/S sh");
+        StringBuilder across = new StringBuilder("0 g "), down = new StringBuilder("0 g ");
+        for (int i = 60; i < 740; i += 8) across.append("150 ").append(i).append(" 300 4 re f ");
+        for (int i = 60; i < 540; i += 8) down.append(i).append(" 200 4 400 re f ");
+        String[] shows = { t + "ET", across.toString(), down.toString(), "/S sh" };
+        for (String show : shows) for (int d : SHIFTS) for (int k = 0; k < 3; k++)
+            p.page("/MediaBox[0 0 610 810]/CropBox[" + (k == 1 ? 0 : d) + " " + (k == 0 ? 0 : d) + " " + (595.3 + (k == 1 ? 0 : d)) + " " + (789.6 + (k == 0 ? 0 : d)) + "]", FONT + SHADE, show);
         p.save(f);
     }
 

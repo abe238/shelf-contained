@@ -84,7 +84,7 @@ function measure(turns, done) {
   function finish() {
     for (var k in ready) { ready[k].style.visibility = 'hidden'; spare.push(ready[k]); } ready = {};
     say('turns ' + turns + ' bad ' + bad + ' | ready ' + stats(ahead) + ' | not ready ' + stats(cold) + ' = draw ' + stats(draw) + ' load ' + stats(load) + ' put ' + stats(put));
-    done();
+    done(bad);
   }
   step();
 }
