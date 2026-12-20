@@ -59,7 +59,7 @@ Every screen is in [docs/screenshots](docs/screenshots).
 Shelf Contained isn't in an app store. Pick your favorite way in.
 
 1. **Download the app.** On your tablet or phone, open [the latest release](https://github.com/abe238/shelf-contained/releases/latest) and tap `shelf-contained.apk`. Open the file. If Android asks, allow installs from your browser, then tap **Install**.
-2. **Get updates with [Obtainium](https://obtainium.imranr.dev).** Install Obtainium, then on your device open `obtainium://add/https://github.com/abe238/shelf-contained` (or add this repository's address in Obtainium by hand). Obtainium tells you when a new version is out.
+2. **Get updates with [Obtainium](https://obtainium.imranr.dev).** Install Obtainium, then on your device open `obtainium://add/https://github.com/abe238/shelf-contained` (or add this repository's address in Obtainium by hand). Obtainium tells you when a new version is out. It needs Android 8 or newer. On Android 6 or 7, download the new file and install it over the old one.
 3. **Build it yourself**, below.
 
 [docs/INSTALL.md](docs/INSTALL.md) has every step, updates, and how to check the file.

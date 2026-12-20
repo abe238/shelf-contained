@@ -33,7 +33,7 @@ You can also copy the file to the device and open it in a file manager.
 The app never checks for updates, because it never connects by itself. You have two choices:
 
 - Watch this repository on GitHub (**Watch**, **Custom**, **Releases**), and install the new file over the old one. Your books and places stay.
-- Use [Obtainium](https://github.com/ImranR98/Obtainium), an app that gets updates straight from GitHub. Add `https://github.com/abe238/shelf-contained` there.
+- Use [Obtainium](https://github.com/ImranR98/Obtainium), an app that gets updates straight from GitHub. Add `https://github.com/abe238/shelf-contained` there. Obtainium needs Android 8 or newer.
 
 Removing the app removes your books, places and highlights with it. Save a backup first: tap the **i** at the top of the library, then **Save a backup**. A backup does not hold the books themselves.
 
