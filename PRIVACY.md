@@ -12,16 +12,18 @@ Only after you tap something that needs a connection:
 - Browsing or searching a book server, and tapping **Show more**.
 - Searching Project Gutenberg, opening a result, and downloading a book.
 - Sharing the link of a book to the app, or opening one with it. It always asks first.
+- Tapping **Play** in a book, but only if you turned on the Google Cloud voice and gave it your own key. See [Reading aloud](#reading-aloud).
 
 It never connects on its own. There is no check at startup, no background refresh, no update check, no crash report and no tracking. Book covers from remote catalogs are not loaded. Books themselves cannot load or send anything.
 
-A connection is refused while a book is open, and while the **Offline** button is on. Turning Offline on or opening a book cuts a connection that is already running, and a late answer is thrown away. A connection that was just being set up can still finish that step before it is closed, but no request is sent on it. A book whose download has completed, and whose length has been checked where the server gives one, is still added.
+A connection is refused while a book is open (except for the Google Cloud voice, if you turned it on), and while the **Offline** button is on. Turning Offline on or opening a book cuts a connection that is already running, and a late answer is thrown away. A connection that was just being set up can still finish that step before it is closed, but no request is sent on it. A book whose download has completed, and whose length has been checked where the server gives one, is still added.
 
 ## Who it connects to
 
 - The book server address you typed. Redirects are followed only when they stay on the same host, scheme and port. Your login is never sent anywhere else.
 - Project Gutenberg, at https://www.gutenberg.org (or gutenberg.org), for the Free books search and downloads.
 - The server of a book link that you share with the app. A download link often leads to another server, so the app follows it there, only over `https://` and never with a login. The question before the download says so and names the first server. The address of the link is not kept.
+- Google Cloud Text-to-Speech, at https://texttospeech.googleapis.com, only if you turned on the Google Cloud voice. Redirects are not followed.
 
 That is the complete list. The text links on the Free books tab (Project Gutenberg, Standard Ebooks, Internet Archive, ManyBooks, Libby) and the Gutenberg terms link open your web browser. After that, your browser's own rules apply. The app sends nothing to those sites itself.
 
@@ -35,7 +37,19 @@ The app sends no cookies and no Referer, and it keeps no web cache. The released
 
 ## Reading aloud
 
-Only after you tap Play in a book. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, and it tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
+Only after you tap Play in a book.
+
+**The voice of your device.** This is the normal one. The app hands the text of the book, a sentence at a time, to the speech engine that is installed on your device, such as the one from Google or Samsung. The app itself connects to nothing for this. It uses only voices that the engine says work without a connection, and it tells you when a language has only online voices, because those would send the text to a server. The engine is another app with its own rules. Reading stops when you close the book, leave the app, unplug headphones, or another app takes the sound.
+
+**The Google Cloud voice.** Off until you turn it on, accept a warning, and give the app your own Google key. Then, while it reads:
+
+- The text of the book goes to Google, a short piece at a time, up to two pieces ahead of what you hear. With it go the language and the voice you picked, your key, and the package name and certificate fingerprint of the app, so that you can limit the key to this app. Google sees your IP address.
+- The app does not send the title, the author, your library or your reading place as such. The text can still give the book away.
+- It uses your own Google account and billing. Google's terms apply. Past the free amount, Google charges you. The app counts the characters it sends each month, on the device, and stops at a limit that you can change.
+- The key is encrypted with a key that stays in the Android Keystore. The app never shows it again, writes it to no log, and puts it in no backup. **Remove key** deletes it from the device, but does not cancel it at Google.
+- The sound is kept on the device, up to 500 MB, so that nothing is paid for twice. You can delete it, and it goes when you remove the book.
+
+How to set it up, limit it and turn it off: [docs/read-aloud.md](docs/read-aloud.md).
 
 ## Logins
 
@@ -51,12 +65,13 @@ Secure connections check certificates against the system's trusted roots first, 
 
 ## What stays on the device
 
-Everything else, and it never leaves:
+Everything else. Apart from what this page names above, it never leaves:
 
 - Your books and their covers.
 - Your library list (for a book from a book server or Project Gutenberg, with a note of where it came from), reading places, bookmarks, highlights, favorites and text settings.
 - Your saved book servers.
+- Your Google key and the sound of what was read, if you use the Google Cloud voice.
 
-A backup is made only when you tap **Save a backup**, and it goes to the place that you pick. It holds reading places, bookmarks, highlights with their text, favorites, settings, and the titles and authors of the books on the shelf. It holds no book files, book servers, logins or addresses. It is not encrypted. If you pick a cloud folder, that service gets the file.
+A backup is made only when you tap **Save a backup**, and it goes to the place that you pick. It holds reading places, bookmarks, highlights with their text, favorites, settings, and the titles and authors of the books on the shelf. It holds no book files, book servers, logins, Google key or addresses. It is not encrypted. If you pick a cloud folder, that service gets the file.
 
 The app needs internet access. On Android 9 and older it can also ask for permission to read storage, and only when another app hands it a book by file path. Newer versions of Android never ask. Android backup is turned off, so none of this goes to a cloud backup. The web view inside the app has its own network loading blocked, and Google's metrics and Safe Browsing checks for it are turned off. Removing the app removes its data.
