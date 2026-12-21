@@ -202,4 +202,4 @@ How the app is made, and why, is in [docs/CONTEXT.html](docs/CONTEXT.html). To h
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Apache License 2.0, provided as is, with no warranty. A hobby project: no promises on security or support. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

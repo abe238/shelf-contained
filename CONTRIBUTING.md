@@ -4,7 +4,7 @@ Thanks for helping. Small, focused changes are the easiest to review.
 
 ## Before you start
 
-Open an issue for anything bigger than a small fix, so we can agree on it first. The app has a short list of promises (see [README.md](README.md) and [PRIVACY.md](PRIVACY.md)): no account, ads or analytics, and no connection unless the person taps something. A change that weakens a promise will not be merged.
+Open an issue for anything bigger than a small fix, so we can agree on it first. The app has a short list of rules (see [README.md](README.md) and [PRIVACY.md](PRIVACY.md)): no account, ads or analytics, and no connection unless the person taps something. A change that breaks one of them will not be merged.
 
 ## Rules for the code
 
