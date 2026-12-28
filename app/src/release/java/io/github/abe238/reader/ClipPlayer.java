@@ -161,7 +161,7 @@ class ClipPlayer implements ClipVoice.Player {
         private boolean sound() throws IOException {
             long from = at;
             // Known limit: while the file grows nobody knows its length, so a voice that became slower or faster goes on some words off, in this one piece.
-            for (int waited = 0; !dead && !clip.failed && clip.size < 0 && (clip.rate == 0 || clip.file.length() < clip.byteAt(from + START_MS)); waited += STEP) {
+            for (int waited = 0; !dead && !clip.failed && clip.size < 0 && clip.file.length() < clip.byteAt(from + START_MS); waited += STEP) {
                 if (waited > ClipVoice.SLOW) return false;
                 SystemClock.sleep(STEP);
             }
@@ -231,6 +231,11 @@ class ClipPlayer implements ClipVoice.Player {
         private void quiet() {
             if (track != null) try { track.pause(); track.flush(); } catch (RuntimeException ignored) { }
         }
+    }
+
+    @Override public void hush() {
+        Stream s = stream;
+        if (s != null) s.end();
     }
 
     @Override public void close() {

@@ -82,13 +82,15 @@ public class DeviceClipsTest {
         head = wav(22050, 1, 16);
         size = 44 + 22050 * 2 * 3;
         later = true;
-        ask(c, "a");  // As open() does it for a voice that is new here.
+        c.learnForm(() -> heard.add("open"));
+        assertEquals("the voice is not open before that", 0, heard.size());
+        c.new Progress().onDone(ids.get(0));
+        assertEquals(Arrays.asList("open"), heard);
+        assertEquals("that file does not stay", 0, files().length);
+        assertEquals("and what it said is remembered", 1, stored);
         ask(c, "One.");
         ClipVoice.Early e = c.early("One.");
-        assertEquals("nobody knows it yet", "0 -1 0 false", e.rate + " " + e.size + " " + e.length() + " " + e.failed);
-        c.new Progress().onDone(ids.get(0));
-        assertEquals("the piece that is waited for can begin", "22050 1 -1", e.rate + " " + e.channels + " " + e.size);
-        assertEquals("and that is remembered", 1, stored);
+        assertEquals("the first piece can begin before it is whole", "22050 1 -1 0", e.rate + " " + e.channels + " " + e.size + " " + e.length());
         c.new Progress().onDone(ids.get(1));
         assertEquals("whole, and under its own name", "3000 true false", e.length() + " " + e.file.isFile() + " " + e.failed);
         assertEquals("a whole one is read the same way", "3000 22050 1", c.early("One.").length() + " " + c.early("One.").rate + " " + c.early("One.").channels);
@@ -111,16 +113,27 @@ public class DeviceClipsTest {
         DeviceClips c = clips();
         head = wav(22050, 1, 8);
         later = true;
-        ask(c, "a");
-        ask(c, "One.");
-        ClipVoice.Early e = c.early("One.");
+        c.learnForm(() -> heard.add("open"));
         c.new Progress().onDone(ids.get(0));
-        assertTrue("nobody waits for it", e.failed);
+        assertEquals(Arrays.asList("open"), heard);
+        ask(c, "One.");
+        assertNull("the whole file is waited for", c.early("One."));
         c.new Progress().onDone(ids.get(1));
         assertNull(c.early("One."));
         ask(c, "Two.");
         assertNull(c.early("Two."));
         assertEquals("told once", 1, stored);
+    }
+
+    @Test public void aVoiceThatFailsAtTheShortestFileOpensAllTheSame() {
+        DeviceClips c = clips();
+        later = true;
+        c.learnForm(() -> heard.add("open"));
+        c.new Progress().onError(ids.get(0), -1);
+        assertEquals(Arrays.asList("open"), heard);
+        ask(c, "One.");
+        assertNull(c.early("One."));
+        assertEquals(0, stored);
     }
 
     private void ask(DeviceClips c, String text) { c.clip(text, (code, f) -> heard.add(code + ":" + (f == null ? "none" : f.length() + (f.getName().equals(DeviceClips.key(c.manner(), text) + ".wav") ? "" : " " + f.getName())))); }

@@ -37,7 +37,7 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
     private static final int HEAD = ClipVoice.Early.HEAD;
 
     private static final class Job {
-        final File part, file;
+        final File part, file;  // file: its name when it is whole, or null for one that is only looked at.
         final Cloud.Clip to;
         ClipVoice.Early early;  // Somebody plays it already.
 
@@ -68,11 +68,16 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
                 manner = manner();
                 form(memory().getString(key(manner, ""), ""));
                 sweep();
-                if (rate == 0 && !odd) clip("a", (none, file) -> { });  // The shortest file there is, so the first piece need not be whole to be understood.
+                if (rate == 0 && !odd) {  // The shortest sound there is, so no piece has to be whole before it can be understood.
+                    learnForm(() -> done.result(code, voice, limit));
+                    return;
+                }
             }
             done.result(code, voice, limit);
         });
     }
+
+    void learnForm(Runnable then) { make("a", null, (none, file) -> { if (!closed) then.run(); }); }
 
     /** What an earlier reading left: whole files are of use, the others are not. */
     private void sweep() {
@@ -108,19 +113,11 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
     /** Learns from a whole file, and tells whether it is what was believed while it grew. */
     private boolean learn(File f) {
         String was = odd ? ODD : rate + " " + channels, is = formOf(f);
-        boolean first = rate == 0 && !odd;
         if (is.isEmpty()) is = ODD;
         if (is.equals(was)) return true;
         form(is);
         memory().edit().clear().putString(key(manner, ""), is).apply();
-        if (first) for (Job j : jobs.values()) if (j.early != null) tell(j.early);
-        return first && !odd;
-    }
-
-    private void tell(ClipVoice.Early e) {
-        if (odd) e.failed = true;
-        e.channels = channels;
-        e.rate = rate;
+        return false;
     }
 
     @Override public ClipVoice.Early early(String text) {
@@ -133,7 +130,7 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
             e.size = f.length();
             return e;
         }
-        if (odd) return null;
+        if (rate == 0) return null;
         for (Job j : jobs.values()) if (j.file.getName().equals(name + ".wav")) return j.early != null ? j.early : (j.early = new ClipVoice.Early(name, j.part, rate, channels));
         return null;
     }
@@ -183,10 +180,14 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
                 to.answer("", f);
                 return;
             }
-            String id = "clip" + (++count);
-            jobs.put(id, new Job(new File(dir, id + "-" + System.nanoTime() + ".part"), f, to));
-            say(id, text, 0, "");
+            make(text, f, to);
         });
+    }
+
+    private void make(String text, File f, Cloud.Clip to) {
+        String id = "clip" + (++count);
+        jobs.put(id, new Job(new File(dir, id + "-" + System.nanoTime() + ".part"), f, to));
+        say(id, text, 0, "");
     }
 
     @Override int utter(String id, String text) {
@@ -202,14 +203,15 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
             Job j = jobs.remove(id);
             if (closed || j == null) return;
             long size = j.part.length();
-            if (size > HEAD && j.part.renameTo(j.file)) {
+            if (j.file == null) {
+                if (size > HEAD) learn(j.part);
+                delete(j.part);
+                j.to.answer("", null);
+            } else if (size > HEAD && j.part.renameTo(j.file)) {
                 if (j.early != null) j.early.file = j.file;
                 keep(j.file);
                 boolean same = learn(j.file);
-                if (j.early != null) {
-                    if (j.early.rate == 0) tell(j.early);
-                    if (same) j.early.size = size; else j.early.failed = true;
-                }
+                if (j.early != null) if (same) j.early.size = size; else j.early.failed = true;
                 j.to.answer("", j.file);
             } else {  // Every piece has something to say. A file without sound would let the pages run away in silence.
                 fail(j);

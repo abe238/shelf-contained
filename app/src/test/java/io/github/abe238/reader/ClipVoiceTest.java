@@ -50,6 +50,7 @@ public class ClipVoiceTest {
 
     private ClipVoice voice() {
         ClipVoice.Player player = new ClipVoice.Player() {
+            @Override public void hush() { }
             @Override public void play(File clip, long ms, long of, ClipVoice.Heard h) {
                 long from = ClipVoice.begin(ms, of, 3000);
                 String text = FakeGoogle.read(clip);
@@ -402,6 +403,7 @@ public class ClipVoiceTest {
             @Override public void fallback(String id, String code) { told.add(id + " " + code); }
         };
         ClipVoice v = new ClipVoice(slow, ClipVoice.NONE, new ClipVoice.Player() {
+            @Override public void hush() { }
             @Override public void play(File clip, long ms, long of, ClipVoice.Heard h) { }
             @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard h) { }
             @Override public long at() { return -1; }
@@ -439,6 +441,7 @@ public class ClipVoiceTest {
             @Override public void fallback(String id, String code) { told.add(id + " " + code); }
         };
         ClipVoice v = new ClipVoice(source, ClipVoice.NONE, new ClipVoice.Player() {
+            @Override public void hush() { }
             @Override public void play(File clip, long ms, long of, ClipVoice.Heard x) { told.add("play " + clip.getName()); }
             @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard x) { told.add("stream " + clip.name + " " + ms + " " + of); h[0] = x; }
             @Override public long at() { return 400; }

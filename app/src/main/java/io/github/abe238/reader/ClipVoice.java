@@ -22,6 +22,8 @@ final class ClipVoice implements Speaker.Engine {
         void stream(Early clip, long ms, long of, Heard heard);
         /** Where it is in the clip, in milliseconds, or -1 when nothing plays. Any thread. */
         long at();
+        /** Silent at once, as far as another thread than main can do that. close() follows on main. */
+        void hush();
         /** Silent at once. No answer comes after it. Safe to call twice. */
         void close();
     }
@@ -40,7 +42,7 @@ final class ClipVoice implements Speaker.Engine {
     static final class Early {
         static final int HEAD = 44;
         final String name;  // As that of the whole file, up to the dot.
-        volatile int rate, channels;  // 0 until somebody knows. The rate is set last.
+        final int rate, channels;
         volatile File file;
         volatile long size = -1;  // Of the whole file, once it is whole.
         volatile boolean failed;
@@ -58,7 +60,7 @@ final class ClipVoice implements Speaker.Engine {
         /** The length in milliseconds, or 0 while nobody knows. */
         long length() {
             long s = size;
-            return s < HEAD || rate == 0 ? 0 : (s - HEAD) * 1000 / (2L * channels * rate);
+            return s < HEAD ? 0 : (s - HEAD) * 1000 / (2L * channels * rate);
         }
     }
 
@@ -289,6 +291,7 @@ final class ClipVoice implements Speaker.Engine {
     /** Nothing more is sent from here on, also when main is busy. */
     @Override public void close() {
         closed = true;
+        player.hush();  // Main can be busy with a speech app that takes its time.
         main.execute(player::close);  // Silence first. A speech app can take its time to stop.
         source.end();
         main.execute(this::finish);

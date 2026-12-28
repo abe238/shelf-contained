@@ -47,5 +47,7 @@ final class ClipPlayer implements ClipVoice.Player {
         return f < 0 ? -1 : Math.min(length, f + (SystemClock.elapsedRealtime() - since) * 10);
     }
 
+    @Override public void hush() { }
+
     @Override public void close() { from = -1; main.removeCallbacksAndMessages(null); }
 }

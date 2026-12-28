@@ -5,11 +5,11 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-const [serial, old, rounds = 10] = process.argv.slice(2), here = fileURLToPath(new URL('.', import.meta.url)), ADB = process.env.ADB || 'adb', PORT = 9335, ID = 'io.github.abe238.reader', BOOK = '/sdcard/Download/shelf-first.epub';
+const [serial, old, rounds = 10] = process.argv.slice(2), here = fileURLToPath(new URL('.', import.meta.url)), ADB = process.env.ADB || 'adb', PORT = 9335, ID = 'io.github.abe238.reader', BOOK = `/sdcard/Download/shelf-first-${process.pid}-${Date.now()}.epub`;
 if (!serial || !old) { console.error('first.mjs: give the serial of the device and the version of the old copy'); process.exit(1); }
 const adb = (...a) => execFileSync(ADB, ['-s', serial, ...a], { encoding: 'utf8', timeout: 30000 }).replace(/\r/g, ''), nap = ms => new Promise(r => setTimeout(r, ms));
-const quiet = () => { const m = /STREAM_MUSIC:[\s\S]*?Current:(.*)/.exec(adb('shell', 'dumpsys audio')); return !!m && /\(speaker\): 0\b/.test(m[1]); };
-if (!quiet()) { console.error('first.mjs: the media volume of the device is not 0'); process.exit(1); }
+const quiet = () => { const m = /STREAM_MUSIC:[\s\S]*?Current:(.*)/.exec(adb('shell', 'dumpsys audio')); const d = /STREAM_MUSIC:[\s\S]*?Devices: (.*)/.exec(adb('shell', 'dumpsys audio')); return !!m && !!d && d[1].trim() === 'speaker' && /\(speaker\): 0\b/.test(m[1]); };
+if (!quiet()) { console.error('first.mjs: the sound does not go to the speaker alone, or its volume is not 0'); process.exit(1); }
 const engine = adb('shell', 'settings get secure tts_default_synth').trim();
 let ws, n = 0; const waits = {};
 const js = expression => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => no(new Error('the page did not answer')), 20000); waits[id] = d => { clearTimeout(t); delete waits[id]; d.result && !d.result.exceptionDetails ? ok(d.result.result.value) : no(new Error(JSON.stringify(d).slice(0, 300))); }; ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
