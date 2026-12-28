@@ -66,6 +66,8 @@ final class ClipVoice implements Speaker.Engine {
 
     /** How long a player may take to begin, and how much longer than the clip it may play, before it counts as dead. */
     private static final int MARGIN = 10000;
+    /** How long the voice of the device may take for one file before Android speaks by itself, which starts sooner. Google has limits of its own. */
+    static final int SLOW = 15000;
     /** For a clip of unknown length. No piece of LIMIT letters takes longer. */
     private static final int LONGEST = 180000;
 
@@ -106,6 +108,7 @@ final class ClipVoice implements Speaker.Engine {
     // Main only from here on.
     private final ArrayDeque<Piece> queue = new ArrayDeque<>();
     private boolean playing;
+    private Piece waiting;  // The last one that had to be waited for.
     private int watch;  // Counts the limits of time. Only the last one is in force.
 
     ClipVoice(Source source, Sound sound, Player player, Speaker.Events events, Main main) {
@@ -147,7 +150,7 @@ final class ClipVoice implements Speaker.Engine {
         Speaker.Mark m = now;
         if (m == null || m.ms >= 0) return m;
         long ms = player.at();
-        return ms < 0 ? null : new Speaker.Mark(m.id, ms, m.key);
+        return ms < 0 || now != m ? null : new Speaker.Mark(m.id, ms, m.key);
     }
 
     private static String key(File clip) {
@@ -169,7 +172,14 @@ final class ClipVoice implements Speaker.Engine {
             }));
         }
         final Piece p = queue.peek();
-        if (playing || p == null || p.code == null) return;
+        if (playing || p == null) return;
+        if (p.code == null) {  // Its turn has come, and there is no sound yet.
+            if (waiting != p && !source.spare()) {
+                waiting = p;
+                main.after(SLOW, () -> { if (!closed && p.code == null && queue.peek() == p) give(p, "file"); });
+            }
+            return;
+        }
         if (!p.code.isEmpty()) {
             give(p, p.code);
             return;

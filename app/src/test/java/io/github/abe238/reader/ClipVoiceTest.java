@@ -380,4 +380,36 @@ public class ClipVoiceTest {
         assertNull("a player that does not know", v.at());
         v.close();
     }
+
+    @Test public void aSpeechAppThatNeverFinishesAFileIsNotWaitedForForever() throws Exception {
+        List<String> told = new ArrayList<>();
+        ClipVoice.Source slow = new ClipVoice.Source() {
+            @Override public void open(String lang, Speaker.Opened done) { done.result("", "v", 100); }
+            @Override public void clip(String text, io.github.abe238.reader.net.Cloud.Clip to) { }
+            @Override public void broken(File clip) { }
+            @Override public void end() { told.add("end"); }
+            @Override public boolean spare() { return false; }
+        };
+        List<Runnable> after = new ArrayList<>();
+        Speaker.Events e = new Speaker.Events() {
+            @Override public void started(String id, long ms) { }
+            @Override public void done(String id) { }
+            @Override public void failed(String id) { }
+            @Override public void interrupted(String reason) { }
+            @Override public void fallback(String id, String code) { told.add(id + " " + code); }
+        };
+        ClipVoice v = new ClipVoice(slow, ClipVoice.NONE, new ClipVoice.Player() {
+            @Override public void play(File clip, long ms, long of, ClipVoice.Heard h) { }
+            @Override public long at() { return -1; }
+            @Override public void close() { }
+        }, e, new ClipVoice.Main() {
+            @Override public void execute(Runnable r) { r.run(); }
+            @Override public void after(long ms, Runnable r) { assertEquals(ClipVoice.SLOW, ms); after.add(r); }
+        });
+        v.say("0", "One.", 0, "");
+        v.say("1", "Two.", 0, "");
+        assertEquals("one clock for the piece that is next", 1, after.size());
+        after.get(0).run();
+        assertEquals(Arrays.asList("end", "0 file"), told);
+    }
 }

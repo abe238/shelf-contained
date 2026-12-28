@@ -526,8 +526,8 @@
   function show(i, at, ours) {
     if (pdf && meta.spine[i]) { chap = i; page = 0; pages = 1; anchor = null; seen = false; label(); Pdf.show(i, at.last); return Promise.resolve(); }
     save(); // The last page turns may still wait to be saved.
+    if (!meta.spine[i]) { if (!ours) leave(true); card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
     if (!ours) leave(at.stay);
-    if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
     var my = ++token; busy = true; given = false;
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
@@ -624,10 +624,10 @@
   };
   function keep() {
     clearTimeout(saidTimer); saidTimer = 0; if (!book) return;
-    if (Shelf.read.at && Shelf.read.at()) saidTimer = setTimeout(keep, 5000); // While it reads, so a crash costs five seconds at most.
+    if (Shelf.read.at && Shelf.read.at()) saidTimer = setTimeout(keep, 10000); // While it reads, so a crash costs ten seconds at most.
     if (places[book.id] === here) put('places', places);
   }
-  // The start of the sentence that was read aloud last (a), kept with the place, so Play goes on there on another day too. It is stored at most every five seconds, and at every save.
+  // The start of the sentence that was read aloud last (a), kept with the place, so Play goes on there on another day too. It is stored every ten seconds while it reads, and at every save.
   // ms is how far its sound had come, v names that sound, and e is where the page had been turned to in the middle of it.
   var saidTimer = 0;
   function spoke(a) { here.said = { s: chap, a: a }; if (!saidTimer) saidTimer = setTimeout(keep, 5000); }

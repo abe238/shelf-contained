@@ -168,7 +168,8 @@ var Speak = (function () {
     // Or that voice could not make a sound file, and then Android speaks the rest of this reading itself. It sounds the same, so nobody is told.
     function fall(e) {
       var k = piece(e.id); still(); if (e.id && k < 0) return stopHere();
-      var own = e.id && !s.google; if (!own) s.why = GOOGLE[e.fallback] || GOOGLE.other; if (k !== 0 || s.heard >= 0) s.kept = null; s.again = k < 0 ? -1 : s.pieces[k].a; s.ready = s.google = false; s.waiting = true; s.later = null;
+      var own = e.id && !s.google; if (!own) s.why = GOOGLE[e.fallback] || GOOGLE.other; if (k !== 0 || s.heard >= 0) s.kept = null; if (s.heard >= 0 && k > s.heard) env.page.spoke(Math.max(s.pieces[k].a, s.from)); // The one before was heard whole.
+      s.again = k < 0 ? -1 : s.pieces[k].a; s.ready = s.google = false; s.waiting = true; s.later = null;
       env.ui.playing(true, true); s.n = env.native.start(s.lang, own ? 2 : 1); if (!s.n) return end(); // The app has left the screen.
       if (!own && told !== e.fallback) { told = e.fallback; env.ui.say(s.why + GOES_ON, 'google'); }
     }
