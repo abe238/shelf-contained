@@ -40,7 +40,7 @@ final class ClipVoice implements Speaker.Engine {
     static final class Early {
         static final int HEAD = 44;
         final String name;  // As that of the whole file, up to the dot.
-        final int rate, channels;
+        volatile int rate, channels;  // 0 until somebody knows. The rate is set last.
         volatile File file;
         volatile long size = -1;  // Of the whole file, once it is whole.
         volatile boolean failed;
@@ -58,7 +58,7 @@ final class ClipVoice implements Speaker.Engine {
         /** The length in milliseconds, or 0 while nobody knows. */
         long length() {
             long s = size;
-            return s < HEAD ? 0 : (s - HEAD) * 1000 / (2L * channels * rate);
+            return s < HEAD || rate == 0 ? 0 : (s - HEAD) * 1000 / (2L * channels * rate);
         }
     }
 
@@ -67,7 +67,7 @@ final class ClipVoice implements Speaker.Engine {
         void open(String lang, Speaker.Opened done);
         /** The sound of a text. The code is empty when all is well. The name of the file, up to the dot, stands for exactly this sound. */
         void clip(String text, Cloud.Clip to);
-        /** The clip of a text that was asked for and is not whole yet, or null when it cannot be read before. On main. */
+        /** The clip of a text that was asked for, whole or not, or null when it can only be played as a whole. On main. */
         Early early(String text);
         /** This clip cannot be played. */
         void broken(File clip);
@@ -221,7 +221,7 @@ final class ClipVoice implements Speaker.Engine {
         }
         final Piece p = queue.peek();
         if (playing || p == null) return;
-        final Early early = p.code == null ? source.early(p.text) : null;
+        final Early early = p.code == null || p.code.isEmpty() ? source.early(p.text) : null;
         if (p.code == null && early == null) {  // Its turn has come, and there is no sound yet.
             if (waiting != p && !source.spare()) {
                 waiting = p;

@@ -54,6 +54,7 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
     private final ArrayDeque<File> kept = new ArrayDeque<>();
     private String manner;
     private int rate, channels;  // Of the sound this voice makes, as its last file said. Android writes that into a file at the very end. 0: not known.
+    private boolean odd;  // It makes files that only the player of Android can read.
     private int count;
 
     DeviceClips(Context context, Speaker.Events events) {
@@ -67,6 +68,7 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
                 manner = manner();
                 form(memory().getString(key(manner, ""), ""));
                 sweep();
+                if (rate == 0 && !odd) clip("a", (none, file) -> { });  // The shortest file there is, so the first piece need not be whole to be understood.
             }
             done.result(code, voice, limit);
         });
@@ -82,10 +84,13 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
         for (File f : old) if (f.getName().endsWith(".wav")) keep(f); else delete(f);
     }
 
+    private static final String ODD = "odd";
+
     private SharedPreferences memory() { return context.getSharedPreferences("read-aloud", Context.MODE_PRIVATE); }
 
     private void form(String known) {
         String[] a = known.split(" ");
+        odd = known.equals(ODD);
         rate = a.length == 2 ? Integer.parseInt(a[0]) : 0;
         channels = a.length == 2 ? Integer.parseInt(a[1]) : 0;
     }
@@ -102,16 +107,33 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
 
     /** Learns from a whole file, and tells whether it is what was believed while it grew. */
     private boolean learn(File f) {
-        String was = rate + " " + channels, is = formOf(f);
+        String was = odd ? ODD : rate + " " + channels, is = formOf(f);
+        boolean first = rate == 0 && !odd;
+        if (is.isEmpty()) is = ODD;
         if (is.equals(was)) return true;
         form(is);
         memory().edit().clear().putString(key(manner, ""), is).apply();
-        return false;
+        if (first) for (Job j : jobs.values()) if (j.early != null) tell(j.early);
+        return first && !odd;
+    }
+
+    private void tell(ClipVoice.Early e) {
+        if (odd) e.failed = true;
+        e.channels = channels;
+        e.rate = rate;
     }
 
     @Override public ClipVoice.Early early(String text) {
-        if (rate == 0) return null;
         String name = key(manner, text);
+        File f = new File(dir, name + ".wav");
+        if (f.isFile()) {
+            String[] a = formOf(f).split(" ");
+            if (a.length != 2) return null;
+            ClipVoice.Early e = new ClipVoice.Early(name, f, Integer.parseInt(a[0]), Integer.parseInt(a[1]));
+            e.size = f.length();
+            return e;
+        }
+        if (odd) return null;
         for (Job j : jobs.values()) if (j.file.getName().equals(name + ".wav")) return j.early != null ? j.early : (j.early = new ClipVoice.Early(name, j.part, rate, channels));
         return null;
     }
@@ -184,7 +206,10 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
                 if (j.early != null) j.early.file = j.file;
                 keep(j.file);
                 boolean same = learn(j.file);
-                if (j.early != null) { if (same) j.early.size = size; else j.early.failed = true; }
+                if (j.early != null) {
+                    if (j.early.rate == 0) tell(j.early);
+                    if (same) j.early.size = size; else j.early.failed = true;
+                }
                 j.to.answer("", j.file);
             } else {  // Every piece has something to say. A file without sound would let the pages run away in silence.
                 fail(j);

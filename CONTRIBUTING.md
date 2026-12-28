@@ -32,7 +32,7 @@ Build both as debug copies with a name of their own, so the app on the device an
 ./gradlew -I tools/speed/copy.gradle -Psuffix=.bench assembleDebug
 ```
 
-Install both, allow them to read files, and run `node tools/speed/speed.mjs SERIAL OLD_VERSION`. It takes about ten minutes. One run can mislead, so repeat a bad one with the same two builds before you change code.
+Install both, allow them to read files, and run `node tools/speed/speed.mjs SERIAL OLD_VERSION`. It takes about ten minutes. Then make both copies again with `-Psound=yes` and the suffixes `.oldplay` and `.newplay`, set the media volume of the device to 0, and run `node tools/speed/first.mjs SERIAL OLD_VERSION`. It measures how long the very first **Play** takes until there is sound, and adds that to the same file. One run can mislead, so repeat a bad one with the same two builds before you change code.
 
 ## Pull requests
 

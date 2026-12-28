@@ -77,24 +77,26 @@ public class DeviceClipsTest {
             .putInt(rate).putInt(0).putShort((short) 0).putShort((short) bits).put("data".getBytes()).putInt(0).array();
     }
 
-    @Test public void onlyAPlainFileOfAKnownFormIsReadWhileItGrows() {
+    @Test public void theFormOfAVoiceIsKnownAfterItsFirstFile() {
         DeviceClips c = clips();
         head = wav(22050, 1, 16);
-        later = true;
-        ask(c, "One.");
-        assertNull("the first file of a voice says what its sound is like", c.early("One."));
-        c.new Progress().onDone(ids.get(0));
-        assertEquals("and that is remembered", 1, stored);
         size = 44 + 22050 * 2 * 3;
-        ask(c, "Two.");
-        assertNull("not asked for", c.early("Three."));
-        ClipVoice.Early e = c.early("Two.");
-        assertEquals("22050 1 -1 0", e.rate + " " + e.channels + " " + e.size + " " + e.length());
-        assertSame("one for a piece", e, c.early("Two."));
+        later = true;
+        ask(c, "a");  // As open() does it for a voice that is new here.
+        ask(c, "One.");
+        ClipVoice.Early e = c.early("One.");
+        assertEquals("nobody knows it yet", "0 -1 0 false", e.rate + " " + e.size + " " + e.length() + " " + e.failed);
+        c.new Progress().onDone(ids.get(0));
+        assertEquals("the piece that is waited for can begin", "22050 1 -1", e.rate + " " + e.channels + " " + e.size);
+        assertEquals("and that is remembered", 1, stored);
         c.new Progress().onDone(ids.get(1));
         assertEquals("whole, and under its own name", "3000 true false", e.length() + " " + e.file.isFile() + " " + e.failed);
+        assertEquals("a whole one is read the same way", "3000 22050 1", c.early("One.").length() + " " + c.early("One.").rate + " " + c.early("One.").channels);
+        assertNull("not asked for", c.early("Three."));
         ask(c, "Three.");
         e = c.early("Three.");
+        assertSame("one for a piece", e, c.early("Three."));
+        assertEquals(22050, e.rate);
         c.new Progress().onError(ids.get(2), -1);
         assertTrue(e.failed);
         head = wav(16000, 1, 16);
@@ -102,11 +104,23 @@ public class DeviceClipsTest {
         e = c.early("Four.");
         c.new Progress().onDone(ids.get(3));
         assertTrue("another form than it was played in", e.failed);
+        assertEquals("the file itself is right", 16000, c.early("Four.").rate);
+    }
+
+    @Test public void aFormThatThisAppDoesNotReadIsLeftToThePlayerOfAndroid() {
+        DeviceClips c = clips();
         head = wav(22050, 1, 8);
-        ask(c, "Five.");
-        c.new Progress().onDone(ids.get(4));
-        ask(c, "Six.");
-        assertNull("a form that this app does not read", c.early("Six."));
+        later = true;
+        ask(c, "a");
+        ask(c, "One.");
+        ClipVoice.Early e = c.early("One.");
+        c.new Progress().onDone(ids.get(0));
+        assertTrue("nobody waits for it", e.failed);
+        c.new Progress().onDone(ids.get(1));
+        assertNull(c.early("One."));
+        ask(c, "Two.");
+        assertNull(c.early("Two."));
+        assertEquals("told once", 1, stored);
     }
 
     private void ask(DeviceClips c, String text) { c.clip(text, (code, f) -> heard.add(code + ":" + (f == null ? "none" : f.length() + (f.getName().equals(DeviceClips.key(c.manner(), text) + ".wav") ? "" : " " + f.getName())))); }
