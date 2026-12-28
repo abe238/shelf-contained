@@ -627,7 +627,10 @@
   var saidTimer = 0;
   function spoke(a) { here.said = { s: chap, a: a }; if (!saidTimer) saidTimer = setTimeout(keep, 5000); }
   function saidAt() { return here.said && here.said.s === chap ? here.said.a : -1; }
-  function toSaid() { var a = saidAt(), p = a > 0 ? find({ offset: a }) : 0; if (p > page) { anchor = null; go(p); } } // On a smaller screen than last time the page can end before the sentence.
+  function toSaid() {
+    if (saidAt() >= bareLength($('c').textContent)) here.said = undefined; // From a damaged backup. It would open the last page and finish the book.
+    var a = saidAt(), p = a > 0 ? find({ offset: a }) : 0; if (p > page) { anchor = null; go(p); } // On a smaller screen than last time the page can end before the sentence.
+  }
   function settle() {
     var p = here, at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
     p.done = !unread && !broken && chap === meta.spine.length - 1 && page === pages - 1;
@@ -639,9 +642,9 @@
   function leave(stay) { if (!stay && here) here.said = undefined; if (window.Shelf && Shelf.read.left) Shelf.read.left(); }
   function turn(d) {
     if (pdf) return Pdf.turn(d);
-    leave(); if (busy) return;
-    if (page + d >= 0 && page + d < pages) { unheard = unread = false; step(page + d); return; }
-    var i = chap + d; if (i < 0 || i >= meta.spine.length) { unheard = unread = false; return; }
+    var i = chap + d, inside = page + d >= 0 && page + d < pages; leave(busy || !inside && !meta.spine[i]); if (busy) return; // Nothing moves while a chapter loads, or at the two ends of the book, so nothing is forgotten.
+    if (inside) { unheard = unread = false; step(page + d); return; }
+    if (i < 0 || i >= meta.spine.length) { unheard = unread = false; return; }
     show(i, d > 0 ? { offset: 0 } : { last: true });
   }
   function moved() { return W !== window.innerWidth || tallAt !== window.innerHeight; }

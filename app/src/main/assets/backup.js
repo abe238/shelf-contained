@@ -127,7 +127,7 @@ var Backup = (function () {
     Object.keys(theirs.places).forEach(function (id) {
       var t = copy(theirs.places[id]), m = out.places[id], extra = t.marks;
       if (!m) { if (room-- <= 0) { out.skipped++; return; } m = out.places[id] = copy(t); m.marks = []; m.hl = []; n.places++; }
-      else if (m.s === 0 && m.o === 0 && !(m.k > 0) && !m.done && !(m.said && m.said.a)) { m.s = t.s; m.o = t.o; m.k = t.k; m.p = t.p; m.done = t.done; if (t.said) m.said = t.said; else delete m.said; if (t.s || t.o) n.places++; } // A book that was only opened here has no place to lose.
+      else if (m.s === 0 && m.o === 0 && !(m.k > 0) && !m.done && !(m.said && m.said.a)) { m.s = t.s; m.o = t.o; m.k = t.k; m.p = t.p; m.done = t.done; if (t.said) m.said = t.said; else delete m.said; if (t.s || t.o || t.said) n.places++; } // A book that was only opened here has no place to lose.
       else if (t.p > 0 && !same(t, { s: m.s, o: m.o, k: m.k === undefined ? -1 : m.k })) extra = extra.concat({ s: t.s, o: t.o, k: t.k, p: t.p, t: 'Place from backup' });
       var marks = joinMarks(m.marks || [], extra), hl = joinHighlights(m.hl || [], t.hl);
       m.marks = marks.list; m.hl = hl.list; n.marks += marks.added; n.hl += hl.added; out.skipped += marks.skipped + hl.skipped;
