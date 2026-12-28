@@ -26,8 +26,9 @@ function heard(text, tap) {
       if (at < 0) before.add(id); else if (!before.has(id) && m[2] === 'yes' && samples > 0 && rate) return Math.round(at - samples * 1000 / rate);
     }
   }
-  throw new Error('no sound in 7 seconds');
+  throw new Error('no sound in 15 seconds');
 }
+// 16 seconds of looks: version 1.4.0 needed more than 8 on the tablet, and a shorter window left out just the slow ones.
 async function round(k) {
   const name = `${ID}.${k}`;
   adb('shell', `am force-stop ${name}; am force-stop ${engine}; pm clear ${name}; pm grant ${name} android.permission.READ_EXTERNAL_STORAGE`);
@@ -37,7 +38,7 @@ async function round(k) {
   ws = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json`)).json())[0].webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to the page')); }); ws.onmessage = m => { const d = JSON.parse(m.data); if (waits[d.id]) waits[d.id](d); };
   await until('!JSON.parse(state()).busy && JSON.parse(state()).chap >= 0'); await nap(500);
-  let text = ''; const looks = spawn(ADB, ['-s', serial, 'shell', 'e=$(($(date +%s)+8)); while [ ${EPOCHREALTIME%.*} -lt $e ]; do echo "@ $EPOCHREALTIME"; dumpsys media.audio_flinger | grep -A8 "Tracks of which"; done']);
+  let text = ''; const looks = spawn(ADB, ['-s', serial, 'shell', 'e=$(($(date +%s)+16)); while [ ${EPOCHREALTIME%.*} -lt $e ]; do echo "@ $EPOCHREALTIME"; dumpsys media.audio_flinger | grep -A8 "Tracks of which"; done']);
   looks.stdout.on('data', d => text += d); const end = new Promise(ok => looks.on('close', ok)); await nap(700);
   const tap = await js(`document.getElementById('listen').click(); Date.now()`); await end; ws.close(); adb('shell', 'am force-stop ' + name);
   return heard(text, tap);
