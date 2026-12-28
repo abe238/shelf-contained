@@ -113,16 +113,16 @@ Prefer a button to a tap? Turn on **Volume buttons turn pages** in the reading s
 
 Long chapters turn fast on old tablets too, from version 1.2.1. In a chapter of 176 pages, a swipe on our Android 6 tablet took about two seconds before, and takes a quarter of a second now.
 
-We time it, because "feels fast" is not a number. Version 1.5.0 on that same old tablet, in a book with one very long chapter (average of 10 rounds, by turns with 1.4.0, which was no faster):
+We time it, because "feels fast" is not a number. Version 1.6.0 on that same old tablet, in a book with one very long chapter (average of 10 rounds, by turns with 1.5.0, which was no faster):
 
 | | |
 | --- | --- |
-| Next page, from the button to the drawn page | 90 ms |
-| Opening the long chapter | 1.50 seconds |
-| Memory, as Android counts it (1.4.0 on the same day: the same) | about 74,000 KB |
+| Next page, from the button to the drawn page | 91 ms |
+| Opening the long chapter | 1.48 seconds |
+| Memory, as Android counts it (1.5.0 on the same day: the same) | about 74,000 KB |
 | The very first **Play**, with the speech app not running yet, until the first sound (6 rounds) | 5.3 seconds, was 8.3 in 1.4.0 |
 
-A new version that does worse on any of the three does not ship. [How we measure](CONTRIBUTING.md#speed).
+A new version that does worse on any of these does not ship. [How we measure](CONTRIBUTING.md#speed).
 
 ## Adding a book
 
