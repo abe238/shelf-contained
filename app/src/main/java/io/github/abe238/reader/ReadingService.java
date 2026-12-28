@@ -21,6 +21,8 @@ import android.os.PowerManager;
  * Keeps the app awake while the voice of the device reads, so it goes on with the screen off. It reads nothing itself: the page still asks for the
  * sentences, and Speaker holds the session. It starts at Play, while the app is on the screen, and is over with the session. It shows Stop on the lock
  * screen and hears the button of headphones. Neither can start a reading, so no sound begins by itself. The lock screen never names the book.
+ * Known limit: in deep sleep (Doze) Android 6 disables the lock of the app that was last on the screen. There the lock that Android itself holds for sound
+ * does the work. It ends about 3 seconds after the last sound, so a longer pause can last until the device wakes. The way out would be a process of its own.
  * Main thread, but for the clock.
  */
 public final class ReadingService extends Service {
