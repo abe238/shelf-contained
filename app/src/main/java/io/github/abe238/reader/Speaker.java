@@ -23,7 +23,11 @@ import java.util.Locale;
  * ms is where in the sound of the piece it began or ended, and key names that sound. They are left out when nobody knows them.
  */
 class Speaker {
-    interface Sink { void event(String json); }
+    interface Sink {
+        void event(String json);
+        /** A session came or went, so dark() may have another answer. Any thread, with the lock held: only pass it on. */
+        default void changed() { }
+    }
 
     /** What an engine reports. Any thread, and possibly before the call that caused it returns. */
     interface Events {
@@ -57,6 +61,8 @@ class Speaker {
         void open(String lang, Opened done);
         /** Queues one piece after the ones before it. It begins at the moment ms when its sound is the one that key names, and else at its first letter. */
         void say(String id, String text, long ms, String key);
+        /** Whether it may go on when the app has left the screen. The Google voice may not: leaving the app ends all that it sends. */
+        default boolean dark() { return false; }
         /** Where the sound is now, or null when that is not known. Any thread, and it waits for no other. */
         Mark at();
         /** Stops, drops what is queued, and lets go of everything. Returns at once. Safe to call twice, and before or during open(), which then does nothing more. */
@@ -67,6 +73,8 @@ class Speaker {
     static final int BEST = 0, DEVICE = 1, PLAIN = 2;
 
     private static final int AFTER_MS = 2000;
+    /** How long after its time the sleep timer of the page is taken for asleep itself, and how long no news of the voice is still normal when nobody can see the page. */
+    static final int LATE_MS = 3000, SILENT_MS = 180_000;
 
     interface Factory { Engine make(Events events, int how); }
 
@@ -79,6 +87,8 @@ class Speaker {
     private int limit;
     private final LinkedHashSet<String> out = new LinkedHashSet<>();  // The pieces that are not over, in order.
     private boolean onScreen, bookOpen;
+    private boolean held;  // ReadingService keeps the app awake.
+    private long due, news;  // When the sleep timer is over, or 0. When the voice was last heard of.
     private String last = "";  // Where the session ended by itself. A Stop can come before the page has heard of that.
 
     Speaker(Factory factory, Sink sink) {
@@ -86,10 +96,35 @@ class Speaker {
         this.sink = sink;
     }
 
-    /** The app came on the screen, or left it. Leaving ends the reading, and no other can start until it is back. */
+    /** The app came on the screen, or left it. Leaving ends the reading, unless goesOn(). No other can start until the app is back. */
     void screen(boolean on) {
         Engine e;
-        synchronized (this) { onScreen = on; e = on ? null : end("screen"); }
+        synchronized (this) { onScreen = on; news = now(); e = on || goesOn() ? null : end("screen"); }
+        shut(e);
+    }
+
+    /** ReadingService holds the app, or lets go of it. */
+    void held(boolean on) {
+        Engine e;
+        synchronized (this) { held = on; e = on || onScreen ? null : end("screen"); }
+        shut(e);
+    }
+
+    synchronized boolean dark() { return engine != null && engine.dark(); }
+
+    /** Whether the reading goes on without the screen. */
+    synchronized boolean goesOn() { return held && dark(); }
+
+    /** The sleep timer: ends the reading after ms, 0 for never. The page has a timer of its own, but Android may hold back the timers of a page that nobody sees. */
+    synchronized void until(long ms) { due = ms > 0 ? now() + ms : 0; }
+
+    /** Every few seconds from ReadingService, on a thread that waits for nothing. Ends what the page or the engine should have ended or gone on with. */
+    void tick() {
+        Engine e;
+        synchronized (this) {
+            long t = now();
+            e = engine == null ? null : due != 0 && t - due >= LATE_MS ? end("timer") : !onScreen && t - news >= SILENT_MS ? end("screen") : null;
+        }
         shut(e);
     }
 
@@ -108,6 +143,7 @@ class Speaker {
             if (!onScreen || !bookOpen) return 0;
             old = drop();
             last = "";
+            news = now();
             mine = ++session;
             e = engine = factory.make(new Events() {
                 @Override public void started(String id, long ms) { began(mine, id, ms); }
@@ -116,6 +152,7 @@ class Speaker {
                 @Override public void interrupted(String reason) { stopSession(mine, reason); }
                 @Override public void fallback(String id, String code) { giveUp(mine, id, code); }
             }, how);
+            sink.changed();
         }
         shut(old);
         e.open(lang == null ? "" : lang, (code, voice, max) -> opened(mine, code, voice, max));
@@ -197,6 +234,7 @@ class Speaker {
 
     private synchronized void over(int s, String id) {
         if (s != session || !ready) return;
+        news = now();
         if (out.contains(id)) for (Iterator<String> i = out.iterator(); i.hasNext(); ) {
             String first = i.next();
             i.remove();  // With the ones before it. An engine that forgot to report one will not say it any more.
@@ -218,6 +256,7 @@ class Speaker {
 
     private synchronized void began(int s, String id, long ms) {
         if (s != session || !ready) return;  // A late answer of an engine that was let go.
+        news = now();
         try { sink.event(new JSONObject().put("s", s).put("start", id).put("ms", ms).toString()); }
         catch (JSONException never) { }
     }
@@ -243,6 +282,7 @@ class Speaker {
         engine = null;
         ready = false;
         out.clear();
+        if (e != null) sink.changed();
         return e;
     }
 

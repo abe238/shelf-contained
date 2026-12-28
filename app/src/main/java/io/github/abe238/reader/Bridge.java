@@ -68,6 +68,9 @@ final class Bridge {
     /** The moment that is heard now: {id, ms, key}, or an empty text when nothing is read or nobody knows. */
     @JavascriptInterface public String speakAt() { return app.speaker.at(); }
 
+    /** Ends the reading after ms, when the page has not done it itself. 0: never. */
+    @JavascriptInterface public void speakUntil(double ms) { app.speaker.until((long) ms); }
+
     /** Opens the voice settings of the device. False when there are none. */
     @JavascriptInterface public boolean chooseVoice() { return app.chooseVoice(); }
 

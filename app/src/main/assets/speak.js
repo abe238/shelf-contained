@@ -103,10 +103,10 @@ var Speak = (function () {
     quota: 'Google says that the key has reached a limit of its own.',
     other: 'The Google voice cannot go on.'
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
-  // env = { native: { start(lang, how) -> session, say(session, id, text, ms, key), stop() -> mark, where() -> mark }, lang(), read({root}) -> { text, breaks, gaps },
+  // env = { native: { start(lang, how) -> session, say(session, id, text, ms, key), stop() -> mark, where() -> mark, until(ms) }, lang(), read({root}) -> { text, breaks, gaps },
   //         wait(ms, f) -> function that calls it off, time(),
   //         page: { now() -> with said, the start of the sentence that was spoken last in this chapter, or -1, and mark, the moment in its sound, where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, spoke(offset), moment(ms, key), turned(offset), began(), stopped(), keep(), hide(), hear(from, to), rest() },
-  //         ui: { playing(on, waiting, why), say(text, code), awake(google), slept() } }
+  //         ui: { playing(on, waiting, why), say(text, code), awake(google, stay), slept() } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
   // The page says left() at the start of every move of the person, when the person marks text, and when the book closes, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
   // The page also keeps where the last piece started, and forgets it at a move, so the next Play goes on there, also in another layout or on another day.
@@ -117,8 +117,9 @@ var Speak = (function () {
     function still() { if (off) off(); off = null; }
     function end() { still(); clock(false); if (s) { s = null; env.page.hear(-1); env.ui.playing(false); } }
     // The sleep timer. nap: minutes, -1 for the end of the chapter, 0 for off. It is kept until it has stopped a reading, and every Play begins the whole time again, so a touch by mistake does not make the voice read all night.
-    function clock(on) { if (woken) woken(); woken = null; due = 0; if (on && nap > 0) { due = env.time() + nap * 60000; woken = env.wait(nap * 60000, sleep); } }
-    function sleep() { nap = 0; stopHere(); env.page.stopped(); env.page.rest(); env.ui.slept(); }
+    function clock(on) { if (woken) woken(); woken = null; due = 0; var ms = on && nap > 0 ? nap * 60000 : 0; if (s) env.native.until(ms); if (ms) { due = env.time() + ms; woken = env.wait(ms, sleep); } } // Android knows the time too, because it may hold back the timers of a page that nobody sees.
+    function sleep() { stopHere(); slept(); }
+    function slept() { nap = 0; env.page.stopped(); env.page.rest(); env.ui.slept(); }
     function stopHere() { if (s) mark(env.native.stop()); end(); }
     // Where the sound is. The piece can be the next one already, when the news of its start is still on the way.
     function mark(m) {
@@ -173,7 +174,7 @@ var Speak = (function () {
     function fall(e) {
       var k = piece(e.id); still(); if (e.id && k < 0) return stopHere();
       var own = e.id && !s.google; if (!own) s.why = GOOGLE[e.fallback] || GOOGLE.other; if (k !== 0 || s.heard >= 0) s.kept = null; if (s.heard >= 0 && k > s.heard) env.page.spoke(Math.max(s.pieces[k].a, s.from)); // The one before was heard whole.
-      s.again = k < 0 ? -1 : s.pieces[k].a; s.ready = s.google = false; s.waiting = true; s.later = null;
+      s.plain = own; s.again = k < 0 ? -1 : s.pieces[k].a; s.ready = s.google = false; s.waiting = true; s.later = null;
       env.ui.playing(true, true); s.n = env.native.start(s.lang, own ? 2 : 1); if (!s.n) return end(); // The app has left the screen.
       if (!own && told !== e.fallback) { told = e.fallback; env.ui.say(s.why + GOES_ON, 'google'); }
     }
@@ -192,7 +193,7 @@ var Speak = (function () {
       if (s.google) told = '';
       s.heard = k; env.page.spoke(s.spot = Math.max(s.pieces[k].a, s.from)); // A word that began on the page before does not turn back to it.
       if (back) { env.page.moment(ms, back.key); if (back.e > s.spot && back.e < s.pieces[k].b) env.page.turned(s.spot = back.e); } s.back = null; // It goes on in the middle, on the page that was open then.
-      env.page.hear(s.pieces[k].a, s.pieces[k].b); follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google); pump();
+      env.page.hear(s.pieces[k].a, s.pieces[k].b); follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google, s.google || s.plain || !nap); pump();
     }
     function over() { still(); follow(s.spot = s.pieces[s.heard].b - 1); env.page.keep(); advance(); } // The last letter may stand pages after the start of the piece.
     function event(e) {
@@ -200,7 +201,7 @@ var Speak = (function () {
       if (e.ready) { if (s.ready) return; s.ready = true; s.google = /-wavenet-/i.test(e.voice || ''); s.max = Math.min(PIECE, e.max || PIECE); return calm(begin); }
       if (e.fallback) return fall(e);
       if (e.fail) { var w = WHY[e.fail] || WHY.engine, l = env.lang(), g = s.why ? s.why + ' ' : ''; end(); return env.ui.say(g + (typeof w === 'function' ? w(l ? ' (' + l + ')' : '') : w), e.fail); }
-      if (e.stopped) { mark(e); end(); return env.page.keep(); } // The app has left the screen, or another app has the sound. The page saved its place before this moment.
+      if (e.stopped) { mark(e); end(); return e.stopped === 'timer' ? slept() : e.stopped === 'remote' ? env.page.stopped() : env.page.keep(); } // The sleep timer of Android, Stop on the lock screen or on headphones, or: the app has left the screen, or another app has the sound. The page saved its place before this moment.
       if (e.err) { stopHere(); return env.ui.say(WHY.engine, 'engine'); } // The engine is gone already. Speaker.java tells of no late ones.
       var k;
       if (e.start) { if ((k = piece(e.start)) > s.heard) started(k, e.ms > 0 ? e.ms : 0); } // A late one would turn the page back.
@@ -248,7 +249,7 @@ var Speak = (function () {
     function moment(t) { return t ? JSON.parse(t) : null; }
     var c = controller({
       wait: function (ms, f) { var t = setTimeout(f, ms); return function () { clearTimeout(t); }; }, time: function () { return Date.now(); },
-      native: { start: function (l, how) { langNow = l; return Native.speakStart(l, how); }, say: function (n, id, t, ms, key) { Native.speakSay(n, id, t, ms, key); }, stop: function () { return moment(Native.speakStop()); }, where: function () { return moment(Native.speakAt()); } },
+      native: { start: function (l, how) { langNow = l; return Native.speakStart(l, how); }, say: function (n, id, t, ms, key) { Native.speakSay(n, id, t, ms, key); }, stop: function () { return moment(Native.speakStop()); }, where: function () { return moment(Native.speakAt()); }, until: function (ms) { Native.speakUntil(ms); } },
       page: Shelf.read, read: function (x) { return read(x.root); }, lang: function () { return langNow; },
       ui: {
         playing: function (on, waiting, why) {
@@ -259,7 +260,7 @@ var Speak = (function () {
         },
         say: function (t, code) { if (/^no_|^network/.test(code)) { works = false; voices(t); } else Shelf.card({ text: t }); },
         slept: function () { naps(); },
-        awake: function (cloud) { if (!cloud) works = true; pill((cloud ? 'Google voice, ' + count(Native.googleUsed()) + ' characters used this month' : 'Reading aloud') + ends()); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
+        awake: function (cloud, stay) { if (!cloud) works = true; pill((cloud ? 'Google voice, ' + count(Native.googleUsed()) + ' characters used this month' : 'Reading aloud') + ends()); if (stay) Shelf.read.touched(); } // A listener does not touch the screen. It stays on for who reads along, and for a voice that ends with it. With a sleep timer it may go dark.
       }
     });
     function ends() { var u = c.until(); return u.nap < 0 ? ', to the end of the chapter' : u.min ? ', ' + u.min + ' min left' : ''; }

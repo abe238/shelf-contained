@@ -15,7 +15,7 @@ import java.util.Locale;
 /** The states of reading aloud and the choice of a voice, against a fake engine. Nothing here can make a sound. */
 public class SpeakerTest {
     /** An engine that does only what the test tells it to. */
-    private final class Fake implements Speaker.Engine {
+    private class Fake implements Speaker.Engine {
         final Speaker.Events events;
         final List<String> said = new ArrayList<>();
         Speaker.Opened pending;
@@ -61,6 +61,73 @@ public class SpeakerTest {
         speaker.stop("book");
         speaker.say(1, "a", "text", 0, "");
         assertTrue(heard.isEmpty() && engines.isEmpty());
+    }
+
+    /** Off the screen: only a voice that may, only while the service holds the app, and never a new one. */
+    @Test public void theVoiceOfTheDeviceGoesOnWithoutTheScreen() {
+        final long[] clock = { 1000 };
+        final boolean[] may = { true };
+        final int[] news = { 0 };
+        final List<String> events = new ArrayList<>();
+        final List<Speaker.Events> to = new ArrayList<>();
+        Speaker s = new Speaker((e, how) -> { to.add(e); final boolean m = may[0]; return new Fake(e) {
+            @Override public boolean dark() { return m; }
+            @Override public void open(String lang, Speaker.Opened done) { done.result("", "v", 400); }
+        }; }, new Speaker.Sink() {
+            @Override public void event(String json) { events.add(json.replaceAll(".*\"stopped\":\"([a-z]*)\".*", "$1")); }
+            @Override public void changed() { news[0]++; }
+        }) { @Override long now() { return clock[0]; } };
+        s.screen(true);
+        s.book(true);
+        s.start("en", Speaker.BEST);
+        assertTrue(s.dark() && news[0] == 1);
+        s.screen(false);
+        assertFalse("nobody holds the app", s.active());
+        s.screen(true);
+
+        s.start("en", Speaker.BEST);
+        s.held(true);
+        s.screen(false);
+        assertTrue("it goes on", s.active() && s.goesOn());
+        s.say(2, "1:0", "One.", 0, "");
+        for (int i = 0; i < 5; i++) { clock[0] += Speaker.SILENT_MS - 1; s.tick(); assertTrue("news keeps it", s.active()); to.get(1).started("1:0", 0); }
+        clock[0] += Speaker.SILENT_MS;
+        s.tick();
+        assertFalse("a voice that says nothing for so long is stuck", s.active());
+        assertEquals("screen", events.get(events.size() - 1));
+        assertEquals("no reading starts in the dark", 0, s.start("en", Speaker.BEST));
+        s.screen(true);
+
+        s.start("en", Speaker.BEST);
+        s.screen(false);
+        to.get(2).fallback("", "damaged");
+        assertEquals("not after a voice that failed either", 0, s.start("en", Speaker.PLAIN));
+        s.screen(true);
+
+        s.start("en", Speaker.BEST);
+        s.screen(false);
+        s.held(false);
+        assertFalse("the service is gone", s.active());
+        s.held(true);
+        s.screen(true);
+
+        s.start("en", Speaker.BEST);
+        s.until(900_000);
+        s.screen(false);
+        clock[0] += 100_000; to.get(4).done("x"); s.say(5, "1:0", "One.", 0, ""); to.get(4).started("1:0", 0);
+        clock[0] += 799_999; to.get(4).started("1:0", 0); s.tick();
+        assertTrue(s.active());
+        clock[0] += Speaker.LATE_MS + 1; s.tick();
+        assertFalse("the page missed the sleep timer", s.active());
+        assertEquals("timer", events.get(events.size() - 1));
+        s.screen(true);
+
+        may[0] = false;
+        s.until(0);
+        s.start("en", Speaker.BEST);
+        assertFalse(s.dark());
+        s.screen(false);
+        assertFalse("the Google voice ends with the screen, whoever holds the app", s.active());
     }
 
     @Test public void theVolumeButtonsBelongToTheVoiceUntilAMomentAfterIt() {

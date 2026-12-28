@@ -32,4 +32,6 @@
     <string name="google_clear_yes">Delete</string>
     <string name="google_copied">SHA-1 copied.</string>
     <string name="google_not_saved">This could not be saved. The device may be full.</string>
+    <string name="reading">Reading aloud</string>
+    <string name="stop">Stop</string>
 </resources>

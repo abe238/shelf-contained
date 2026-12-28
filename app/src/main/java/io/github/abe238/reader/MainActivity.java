@@ -175,7 +175,10 @@ public final class MainActivity extends Activity {
         speaker = new Speaker((e, how) -> how == Speaker.PLAIN ? new DeviceVoice(this, e)
                 : how == Speaker.DEVICE || !cloud.on() ? new ClipVoice(new DeviceClips(this, e), ClipVoice.NONE, new ClipPlayer(), e, MAIN)
                 : new ClipVoice(new CloudClips(cloud, bookId), new SoundGuard(this, e), new ClipPlayer(), e, MAIN),
-            json -> { main.post(() -> tell("onSpeech", json)); volume(); });  // Always behind the ones before it. What comes on the main thread would pass those of the speech thread.
+            new Speaker.Sink() {
+                @Override public void event(String json) { main.post(() -> tell("onSpeech", json)); volume(); }  // Always behind the ones before it. What comes on the main thread would pass those of the speech thread.
+                @Override public void changed() { main.post(MainActivity.this::serve); }
+            }) { @Override long now() { return SystemClock.elapsedRealtime(); } };  // It counts on while the device sleeps.
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
         warmth.setClickable(false);
@@ -353,7 +356,7 @@ public final class MainActivity extends Activity {
 
     /** Nothing new connects while the app is off the screen. Only a piece that the Google voice has already sent may still arrive. A rotation is no reason to stop a download. */
     @Override protected void onStop() {
-        if (speaker != null) speaker.screen(false);  // No background service yet: reading ends when the app leaves the screen.
+        if (speaker != null) speaker.screen(false);
         if (online != null && live == this && !isChangingConfigurations()) online.away();
         if (question != null) question.cancel();  // Its connection has ended.
         question = null;
@@ -362,7 +365,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         inFront = false;
-        if (web != null) { web.evaluateJavascript("window.save&&save()", null); web.onPause(); watchLight(false); }
+        if (web != null) { web.evaluateJavascript("window.save&&save()", null); if (!speaker.goesOn()) web.onPause(); watchLight(false); }
         super.onPause();
     }
 
@@ -691,6 +694,20 @@ public final class MainActivity extends Activity {
         @Override public void execute(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else main.post(r); }
         @Override public void after(long ms, Runnable r) { main.postDelayed(r, ms); }
     };
+
+    /** The reading of the open app, for ReadingService. */
+    static Speaker speaking() { MainActivity a = live; return a == null ? null : a.speaker; }
+
+    private boolean served;
+
+    /** A session came or went. The service follows it, and a page that nobody sees and nobody hears rests, once it has stored the place. */
+    private void serve() {
+        boolean dark = speaker.dark();
+        if (dark == served) return;
+        if (served = dark) { served = ReadingService.start(this); return; }
+        ReadingService.over();
+        main.postDelayed(() -> { if (!inFront && web != null && !speaker.goesOn()) web.onPause(); }, 3000);
+    }
 
     int speakStart(String lang, int how) {
         int s = speaker.start(lang, how);

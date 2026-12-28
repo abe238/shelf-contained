@@ -73,6 +73,8 @@ final class ClipVoice implements Speaker.Engine {
         Early early(String text);
         /** This clip cannot be played. */
         void broken(File clip);
+        /** Whether it may go on when the app has left the screen. */
+        default boolean dark() { return false; }
         /** Any thread. */
         void end();
         /** When it cannot even start: whether the voice of the device may do it instead. */
@@ -194,6 +196,8 @@ final class ClipVoice implements Speaker.Engine {
             next();
         });
     }
+
+    @Override public boolean dark() { return source.dark(); }
 
     @Override public Speaker.Mark at() {
         Now n = now;

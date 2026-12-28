@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Used only by the classes in the net package, and only after a tap. Books cannot load or send anything. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- So that the voice of the device reads on with the screen off. Android asks nobody about these. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Asked for only when an app on Android 9 or older hands over a book by its file path. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Android 11 and newer show an app only the speech engines it names. Read aloud uses whichever one is installed. -->
@@ -145,6 +149,8 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Runs only while a voice reads. -->
+        <service android:name=".ReadingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- They draw the pages of a PDF, each in a process of its own without files, network or rights. The second is for books being added. -->
         <service android:name=".PdfService" android:exported="false" android:isolatedProcess="true" android:process=":pdf" />
         <service android:name=".PdfService$Import" android:exported="false" android:isolatedProcess="true" android:process=":pdfadd" />

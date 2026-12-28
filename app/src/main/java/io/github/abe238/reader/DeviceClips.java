@@ -250,6 +250,7 @@ class DeviceClips extends SpeechEngine implements ClipVoice.Source {
     @Override public void broken(File clip) { delete(clip); }
     @Override public void end() { close(); }
     @Override public boolean spare() { return false; }
+    @Override public boolean dark() { return true; }
 
     @Override void clean() {
         for (Job j : jobs.values()) delete(j.part);

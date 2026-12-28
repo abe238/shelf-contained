@@ -54,7 +54,7 @@ function world(opts = {}) {
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
     wait: (ms, f) => { const x = { ms, f }; w.timers.push(x); return () => { w.timers = w.timers.filter(y => y !== x); }; }, time: () => w.clock,
-    native: { start: (l, how) => { w.starts.push(l); w.devices.push(!!how); w.how = how; return w.refuse ? 0 : ++w.session; }, say: (n, id, t, ms, key) => { w.said.push({ n, id, t }); w.from.push([ms, key]); }, stop: () => { w.stops++; return w.at; }, where: () => w.at },
+    native: { until: ms => { w.until = ms; }, start: (l, how) => { w.starts.push(l); w.devices.push(!!how); w.how = how; return w.refuse ? 0 : ++w.session; }, say: (n, id, t, ms, key) => { w.said.push({ n, id, t }); w.from.push([ms, key]); }, stop: () => { w.stops++; return w.at; }, where: () => w.at },
     page: {
       now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, said: w.last && w.last[0] === w.chap ? w.last[1] : -1, mark: w.mark, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
       where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o), edge: () => (w.page + 1) * PAGE,
@@ -65,7 +65,7 @@ function world(opts = {}) {
       hide: () => { w.hid++; }, hear: (a, b) => { w.lit = a < 0 ? null : w.texts[w.chap].slice(a, b); }, rest: () => { w.rests = (w.rests || 0) + 1; }
     },
     read: x => of(x.root), lang: () => w.lang,
-    ui: { playing: (on, waiting, why) => { w.playing = on; w.waiting = !!waiting; w.whys.push(why || ''); }, say: t => w.messages.push(t), awake: g => { w.awake++; w.clouds.push(!!g); }, slept: () => { w.slept = (w.slept || 0) + 1; } }
+    ui: { playing: (on, waiting, why) => { w.playing = on; w.waiting = !!waiting; w.whys.push(why || ''); }, say: t => w.messages.push(t), awake: (g, stay) => { w.awake++; w.clouds.push(!!g); w.stay = stay; }, slept: () => { w.slept = (w.slept || 0) + 1; } }
   };
   w.c = Speak.controller(w.env);
   w.ev = o => w.c.event(Object.assign({ s: w.session }, o));
@@ -85,6 +85,11 @@ const ids = w => w.said.map(x => x.id);
   w = world(); w.ready(); w.c.nap(15); eq(nap(w).length, 1, 'chosen while it reads, it begins now'); w.c.nap(0); eq(nap(w).length, 0); w.c.nap(15); w.ev({ fallback: 'file', id: '1:0' }); eq([nap(w).length, w.c.until().min], [1, 15], 'another voice does not begin it again');
   // To the end of the chapter: the next one with words is opened, and nothing of it is spoken.
   const through = async w => { for (let k = 0; k < w.said.length; k++) { const id = w.said[k].id; if (id[0] !== '1') break; w.ev({ start: id, ms: 0 }); w.ev({ done: id }); } await w.tick(); };
+  // Android has the time as well, and ends the reading when the timers of a page in the dark come too late.
+  w = world(); w.ready(); eq(w.until, 0); w.ev({ start: '1:0' }); eq(w.stay, true, 'the screen stays on for who reads along'); w.c.nap(15); eq(w.until, 900000); w.ev({ start: '1:1' }); eq(w.stay, false, 'and may go dark with a sleep timer');
+  w.ev({ stopped: 'timer', id: '1:1', ms: 700, key: K }); eq([rest(w), nap(w).length, w.until, w.stops], [[false, 1, 1, 1, { nap: 0, min: 0 }], 0, 0, 0], 'the sleep timer of Android is that of the page'); eq(w.mark, { ms: 700, key: K });
+  w = world(); w.c.nap(15); w.ready(); w.ev({ fallback: 'file', id: '1:0' }); w.ev({ ready: true, max: 400 }); w.ev({ start: '2:0' }); eq(w.stay, true, 'a voice that ends with the screen keeps it on');
+  w = world(); w.c.nap(15); w.ready(); w.ev({ start: '1:0' }); w.ev({ stopped: 'remote', id: '1:0', ms: 500, key: K }); eq([w.playing, w.ended, w.saved.length, w.stops, w.c.until().nap], [false, 1, 0, 0, 15], 'Stop on the lock screen is the button Stop'); eq(w.mark, { ms: 500, key: K });
   w = world(); w.c.nap(-1); w.ready(); await through(w); eq([w.chap, w.opens, rest(w), w.said.some(x => x.id[0] === '2'), w.messages], [2, [2], [false, 1, 1, 1, { nap: 0, min: 0 }], false, []]);
   w = world({ texts: [CHAPTERS[0]] }); w.c.nap(-1); w.ready(); await through(w); eq([w.chap, w.opens, rest(w).slice(0, 3)], [0, [], [false, 1, 1]], 'the last chapter');
   w = world({ texts: ['  ', CHAPTERS[0]] }); w.c.nap(-1); w.ready(); await w.tick(); eq([w.chap, w.playing, w.said.length > 0], [1, true, true], 'a chapter without words is not the one that ends');
@@ -256,7 +261,7 @@ const ids = w => w.said.map(x => x.id);
 
   // ---- nothing can make a sound by accident. The debug app has no code that plays, and that is a matter of folders, so the folders are read.
   const code = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''), walk = d => !fs.existsSync(d) ? [] : fs.readdirSync(d, { withFileTypes: true }).reduce((a, f) => a.concat(f.isDirectory() ? walk(path.join(d, f.name)) : /\.(java|kt)$/.test(f.name) ? [path.join(d, f.name)] : []), []);
-  const PLAYS = /\.(speak|playEarcon|playSilence|playSilentUtterance)\(|MediaPlayer|AudioTrack|SoundPool|ToneGenerator|RingtoneManager|AsyncPlayer|MediaSession|AAudio|Vibrator/, root = path.join(__dirname, '../..');
+  const PLAYS = /\.(speak|playEarcon|playSilence|playSilentUtterance)\(|MediaPlayer|AudioTrack|SoundPool|ToneGenerator|RingtoneManager|AsyncPlayer|AAudio|Vibrator/, root = path.join(__dirname, '../..');
   const plays = set => walk(path.join(root, set, 'java')).filter(f => PLAYS.test(code(fs.readFileSync(f, 'utf8')))).map(f => path.basename(f)), names = set => walk(path.join(root, set, 'java')).map(f => path.basename(f)).sort();
   eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release').sort(), ['ClipPlayer.java', 'DeviceVoice.java'], 'and two classes in the release');
   const PDF = ['PdfFiles.java', 'PdfHooks.java', 'PdfTest.java']; // The test screen for PDFs is only in the debug build.
