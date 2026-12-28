@@ -785,10 +785,11 @@
     var k = e.keyCode, d = k === 39 || k === 34 || (k === 32 && !e.shiftKey) ? 1 : k === 37 || k === 33 || k === 32 ? -1 : 0;
     if (d) { e.preventDefault(); chrome(false); turn(d); } else if (k === 13 || k === 9 || k === 23) { e.preventDefault(); chrome(true); $('home').focus(); }
   });
-  // A volume button, when they turn pages. False when something lies over the page.
+  // A volume button, when they turn pages. False when something lies over the page. And after the sleep timer, until a touch: who falls asleep and hits a button must not lose the sentence.
+  var asleep = false; document.addEventListener('touchstart', function () { asleep = false; }, { passive: true });
   window.volumeKey = function (d) {
-    if (!book || shownCard || picking || !$('toc').hidden || !$('hunt').hidden || !$('about').hidden) return false;
-    touched(); chrome(false); turn(d); return true;
+    if (!book || asleep || shownCard || picking || !$('toc').hidden || !$('hunt').hidden || !$('about').hidden) return false;
+    touched(); chrome(false); turn(d); tell(); return true;
   };
   ['touchstart', 'mousedown'].forEach(function (n) { document.addEventListener(n, function () { document.body.classList.remove('keys'); }, { passive: true }); });
   function plainId(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
@@ -925,7 +926,7 @@
     keep: function () { save(); },
     hide: function () { chrome(false); },
     hear: hear, // Shows which letters are spoken.
-    rest: function () { if (set.awake) return; clearTimeout(idleTimer); awake('reading', false); }, // Nobody reads any more, so the screen may go dark now.
+    rest: function () { asleep = true; if (set.awake) return; clearTimeout(idleTimer); awake('reading', false); }, // Nobody reads any more, so the screen may go dark now.
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
     left: null, laid: null, tell: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
   };

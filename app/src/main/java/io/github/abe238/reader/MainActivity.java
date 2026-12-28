@@ -307,9 +307,9 @@ public final class MainActivity extends Activity {
         int k = e.getKeyCode();
         if (k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-            heldKey = volumeTurns && web != null && inBook() && !speaker.hasButtons() ? k : 0;
+            heldKey = volumeTurns && web != null && !speaker.hasButtons() ? k : 0;
             if (heldKey != 0) web.evaluateJavascript("window.volumeKey?volumeKey(" + (k == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1) + "):false", taken -> {
-                // Something lies over the page, so the button does what it always does.
+                // No book is open, or something lies over the page, so the button does what it always does.
                 if ("true".equals(taken)) return;
                 heldKey = 0;  // While it is held, too.
                 ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustSuggestedStreamVolume(
@@ -318,8 +318,6 @@ public final class MainActivity extends Activity {
         }
         return heldKey == k || super.dispatchKeyEvent(e);  // All of one press goes the same way, also when the reading begins or ends in the middle.
     }
-
-    private synchronized boolean inBook() { return book != null || pdf != null; }
 
     // ---- room light, for the automatic night mode
 

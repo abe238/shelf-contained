@@ -46,7 +46,7 @@ const got = { oldplay: [], newplay: [] };
 adb('push', here + 'first.epub', BOOK);
 try {
   for (let i = 0, lost = 0; i < rounds; i++) for (const k of i % 2 ? ['newplay', 'oldplay'] : ['oldplay', 'newplay']) for (let done = false; !done;) try {
-    if (!quiet()) { console.error('first.mjs: somebody turned the sound on'); process.exit(1); }
+    if (!quiet()) { lost = 99; throw new Error('somebody turned the sound on'); }
     got[k].push(await round(k)); console.log(k, got[k][got[k].length - 1]); done = true;
   } catch (e) { if (++lost > 6) throw e; console.log('again: ' + String(e.message).split('\n')[0]); await nap(3000); execFileSync(ADB, ['-s', serial, 'wait-for-device'], { timeout: 60000 }); }
 } finally { try { adb('forward', '--remove', `tcp:${PORT}`); } catch (e) { } try { adb('shell', 'rm -f ' + BOOK); } catch (e) { console.error('not tidied up: ' + e.message); } }
