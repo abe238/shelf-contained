@@ -145,8 +145,15 @@ public class DeviceClipsTest {
         c.learnForm(() -> heard.add("open"));
         limit.run();
         assertEquals(Arrays.asList("open"), heard);
+        head = wav(22050, 1, 16);
+        ask(c, "One.");
+        c.new Progress().onDone(ids.get(1));
+        ask(c, "Two.");
+        assertEquals("the first sentence told the form, and the one that hangs is in nobody's way", 22050, c.early("Two.").rate);
         c.new Progress().onDone(ids.get(0));
-        assertEquals("once", Arrays.asList("open"), heard);
+        assertEquals("once", Arrays.asList("open", ":100"), heard);
+        heard.clear();
+        heard.add("open");
         c = clips();
         c.learnForm(() -> heard.add("again"));
         c.end();

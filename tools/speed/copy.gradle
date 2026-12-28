@@ -2,5 +2,5 @@
 // With -Psound=yes the copy plays like a release. Only for first.mjs, which wants the volume of the device at 0.
 allprojects { plugins.withId('com.android.application') {
     android.buildTypes.debug.applicationIdSuffix = rootProject.findProperty('suffix')
-    if (rootProject.findProperty('sound')) android.sourceSets.debug.java.srcDirs = ['src/release/java']
+    if (rootProject.findProperty('sound') == 'yes') android.sourceSets.debug.java.srcDirs = ['src/release/java']
 } }

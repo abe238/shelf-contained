@@ -1,5 +1,13 @@
 # Changes
 
+## 1.5.0
+
+- Sleep timer for read aloud: it stops after 15, 30 or 60 minutes, or at the end of the chapter. Tap the middle of the page while it reads, and choose under **Stop reading aloud after**. The line at the top shows how long is left. Then the screen may go dark, and the next **Play** goes on at the same moment.
+- The sentence that is being read is marked on the page, and the mark moves along with the voice. Readers asked for this, one of them because of ADHD.
+- The volume buttons can turn pages: down for the next page, up for the one before. This is off until you turn it on in the reading settings. While a voice reads, and for two seconds after it, they still change the volume.
+- The very first **Play** with a voice starts sooner. Version 1.4.0 waited for a whole sentence there, which was slower than 1.3.0.
+- **Stop** is silent at once, also when the speech engine is busy.
+
 ## 1.4.0
 
 - Read aloud picks up where you stopped, in the middle of the sentence. Close the book, restart the tablet, come back tomorrow: **Play** goes on at that moment, about a third of a second earlier so you do not land in half a word. Before, that only worked roughly and while the book stayed open, and otherwise it began at the top of the page. A reader asked for this.

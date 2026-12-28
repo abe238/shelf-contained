@@ -109,6 +109,8 @@ A Kindle-type book is turned into an EPUB once, on your device, when you add it.
 
 A PDF is a stack of fixed pages, so the app shows each page the way it was made. Zoom with two fingers or with the slider in the reading settings. Night colors, bookmarks and your place work. Search, highlights, typefaces, links and read aloud do not. A very heavy or broken PDF can take a little over a minute to check when you add it, and books you add after it wait for that.
 
+Prefer a button to a tap? Turn on **Volume buttons turn pages** in the reading settings. While a voice reads, they still change the volume.
+
 Long chapters turn fast on old tablets too, from version 1.2.1. In a chapter of 176 pages, a swipe on our Android 6 tablet took about two seconds before, and takes a quarter of a second now.
 
 We time it, because "feels fast" is not a number. Version 1.4.0 on that same old tablet, in a book with one very long chapter (average of 10 rounds, by turns with 1.3.0, which was no faster):
@@ -147,6 +149,8 @@ Eyes tired? Tap **Play** in a book and the tablet reads it to you, turning the p
 
 Stop in the middle of a sentence and come back tomorrow: **Play** picks up where you stopped, even if you closed the book or restarted the tablet. Every book keeps its own moment. Turn the page yourself, and it starts from the page you chose.
 
+The sentence you hear is marked on the page. Reading yourself to sleep? Set the sleep timer: 15, 30 or 60 minutes, or the end of the chapter.
+
 - **Out of the box:** the voice that is already on your device. Free, offline, occasionally a robot.
 - **Less robot:** on Android 10 or newer, add [SherpaTTS](https://f-droid.org/packages/org.woheller69.ttsengine/) from F-Droid. Also free, also offline.
 - **Fancy:** a Google Cloud voice with your own key. Off until you turn it on. The text of the book goes to Google while it reads, and past the free amount Google charges you.
@@ -166,7 +170,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.4.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud ran on the tablet with its Google voice, with the sound turned off, and the Google Cloud voice has never run with a real key.
+Version 1.5.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud ran on the tablet with its Google voice, with the sound turned off, and the Google Cloud voice has never run with a real key.
 
 ## Build
 

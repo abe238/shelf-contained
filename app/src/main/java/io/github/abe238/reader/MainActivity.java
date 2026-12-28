@@ -310,7 +310,9 @@ public final class MainActivity extends Activity {
             heldKey = volumeTurns && web != null && inBook() && !speaker.hasButtons() ? k : 0;
             if (heldKey != 0) web.evaluateJavascript("window.volumeKey?volumeKey(" + (k == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1) + "):false", taken -> {
                 // Something lies over the page, so the button does what it always does.
-                if (!"true".equals(taken)) ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustSuggestedStreamVolume(
+                if ("true".equals(taken)) return;
+                heldKey = 0;  // While it is held, too.
+                ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustSuggestedStreamVolume(
                     k == KeyEvent.KEYCODE_VOLUME_DOWN ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_RAISE, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
             });
         }

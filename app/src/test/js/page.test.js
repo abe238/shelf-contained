@@ -396,7 +396,7 @@ function standIn() {
 
     // What is said: words apart at line breaks, no small letters twice, whole words, a language with an underscore. The positions are the stored ones.
     parts['a.html'] = { html: '<p>ice<br/>cream and \u00bd</p>tail<hr/>rule<p><ruby>\u6f22<rp>(</rp><rt>kan</rt><rp>)</rp></ruby>\u5b57 ends.</p><table><tr><td>\u00be</td><td>* * *</td><td>extraordinary</td></tr></table>' };
-    await reopen({}, `T.tongue = 'en_US'`); await play(); same(await js('T.lang'), 'en-US', 'an underscore in the language'); for (let i = 0; i < 5; i++) await go(i); same((await spoken()).map(x => x.t), ['ice cream and \u00bd', 'tail', 'rule', '\u6f22\u5b57 ends.', '\u00be', 'extraordinary'], 'what is said');
+    await reopen({}, `T.tongue = 'en_US'`); await play(); same(await js('T.lang'), 'en-US', 'an underscore in the language'); for (let i = 0; i < 5; i++) { await go(i); if (i === 3) same(await lit(), '\u6f22\u5b57ends.', 'the small letters beside a word are not said, so they are not marked'); } same((await spoken()).map(x => x.t), ['ice cream and \u00bd', 'tail', 'rule', '\u6f22\u5b57 ends.', '\u00be', 'extraordinary'], 'what is said');
     is(await js(`(() => { const r = Speak.read(${id('c')}), t = ${id('c')}.textContent.replace(/\\u00ad/g, ''); return r.text.length === t.length && [...r.text].every((x, i) => x === '\\u00ad' || x === t[i]); })()`), 'the positions are those of the stored places');
 
     // Play on a picture after the last words goes on in the next chapter, and the page does not turn back.

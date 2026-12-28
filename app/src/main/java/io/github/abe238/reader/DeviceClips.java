@@ -142,7 +142,7 @@ class DeviceClips extends SpeechEngine implements ClipVoice.Source {
             return e;
         }
         if (rate == 0) return null;
-        for (Job j : jobs.values()) if (j.file.getName().equals(name + ".wav")) return j.early != null ? j.early : (j.early = new ClipVoice.Early(name, j.part, rate, channels));
+        for (Job j : jobs.values()) if (j.file != null && j.file.getName().equals(name + ".wav")) return j.early != null ? j.early : (j.early = new ClipVoice.Early(name, j.part, rate, channels));
         return null;
     }
 

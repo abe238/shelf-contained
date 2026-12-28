@@ -665,7 +665,7 @@
     w = texts(); r = document.createRange(); from = $('c').getBoundingClientRect(); f = document.createDocumentFragment();
     while (seen < b && (n = w.nextNode())) {
       var len = bareLength(n.data);
-      if (seen + len > a && /\S/.test(n.data)) {
+      if (seen + len > a && /\S/.test(n.data) && !n.parentNode.closest('rt,rp')) { // How a word is said, in small letters above it. The voice leaves that out.
         r.setStart(n, a > seen ? rawIndex(n.data, a - seen) : 0); r.setEnd(n, b < seen + len ? rawIndex(n.data, b - seen) : n.length);
         [].forEach.call(r.getClientRects(), function (q) { if (!q.width) return; var i = el('i'); i.style.cssText = 'left:' + (q.left - from.left) + 'px;top:' + (q.top - from.top) + 'px;width:' + q.width + 'px;height:' + q.height + 'px'; f.appendChild(i); });
       }

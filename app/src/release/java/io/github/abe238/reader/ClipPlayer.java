@@ -236,6 +236,8 @@ class ClipPlayer implements ClipVoice.Player {
     @Override public void hush() {
         Stream s = stream;
         if (s != null) s.end();
+        MediaPlayer p = now;
+        if (p != null) try { p.setVolume(0, 0); } catch (RuntimeException gone) { }
     }
 
     @Override public void close() {

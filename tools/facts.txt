@@ -14,3 +14,6 @@
 1.2.1 | long chapters turn fast | [Ll]ong chapters turn fast
 1.3.0 | PDF | \bPDF\b(.|\n)*?(as pages|page by page)
 1.4.0 | read aloud goes on where it was stopped | where you stopped
+1.5.0 | sleep timer | sleep timer
+1.5.0 | the spoken sentence is shown | sentence you hear is marked
+1.5.0 | volume buttons | [Vv]olume buttons
