@@ -167,6 +167,7 @@ const ids = w => w.said.map(x => x.id);
   for (const stopped of [true, false]) { w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); eq(w.last, [0, pieces[1].a], 'the page hears of every piece'); if (stopped) w.c.toggle(); w.c.left(); eq(w.playing, false); }
   { const kept = w.last; w = world(); w.last = kept; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'a new start of the app goes on at the piece'); }
   w = world(); w.last = [2, 5]; w.ready(); eq(w.said[0].t, 'First chapter.', 'a piece of another chapter does not count');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ stopped: 'screen' }); eq([w.playing, w.saved.length], [false, 1], 'the page saves when the app stops the reading');
   // In another layout the piece is on another page than the one that shows. Play goes to it.
   w = world(); const far = pieces[pieces.length - 1]; w.last = [0, far.a]; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), far)); w.ev({ start: '1:0' }); eq(w.page, Math.floor(far.a / PAGE), 'and its page shows');
   // A picture after the last words: nothing is said again, and no page turns back.

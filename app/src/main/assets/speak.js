@@ -185,7 +185,7 @@ var Speak = (function () {
       if (e.ready) { if (s.ready) return; s.ready = true; s.google = /-wavenet-/i.test(e.voice || ''); s.max = Math.min(PIECE, e.max || PIECE); return calm(begin); }
       if (e.fallback) return fall(e);
       if (e.fail) { var w = WHY[e.fail] || WHY.engine, l = env.lang(), g = s.why ? s.why + ' ' : ''; end(); return env.ui.say(g + (typeof w === 'function' ? w(l ? ' (' + l + ')' : '') : w), e.fail); }
-      if (e.stopped) return end();
+      if (e.stopped) { end(); return env.page.keep(); } // The app has left the screen, or another app has the sound. The page saved its place before the last sentence began.
       if (e.err) { stopHere(); return env.ui.say(WHY.engine, 'engine'); } // The engine is gone already. Speaker.java tells of no late ones.
       var k;
       if (e.start) { if ((k = piece(e.start)) > s.heard) started(k); } // A late one would turn the page back.
