@@ -1,5 +1,13 @@
 # Changes
 
+## 1.6.0
+
+- Read aloud goes on with the screen off, and while you use another app. Press the power button and keep listening. This works with the voice of your device.
+- **Stop** is on the lock screen and in the notification, and the pause button of headphones stops the voice too. The next **Play**, in the app, goes on at the same moment.
+- The lock screen shows "Reading aloud" and never the title of the book.
+- The Google Cloud voice still stops when you leave the app, because no text of a book goes to Google behind your back.
+- With a sleep timer the screen may go dark by itself after ten minutes, and the voice goes on until the timer ends it.
+
 ## 1.5.0
 
 - Sleep timer for read aloud: it stops after 15, 30 or 60 minutes, or at the end of the chapter. Tap the middle of the page while it reads, and choose under **Stop reading aloud after**. The line at the top shows how long is left. Then the screen may go dark, and the next **Play** goes on at the same moment.

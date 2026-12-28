@@ -14,7 +14,7 @@ import java.util.Locale;
  * Reads aloud for the page, one session at a time. The page cuts the book into short pieces and hands them over; this class only
  * keeps the order of events and the states, and knows no Android class, so every rule here runs in a unit test against a fake engine.
  * Nothing is created before the first start(). Every method may be called from any thread.
- * It reads only while a book is open and the app is on the screen. Both are kept here, under the same lock as the session, so a start
+ * It starts only while a book is open and the app is on the screen, and goes on without the screen only as goesOn() says. All of that is kept here, under the same lock as the session, so a start
  * that comes late finds the door shut. Engines are always closed outside the lock, because letting go of one can take a while.
  *
  * Every answer goes to the Sink as one JSON object. "s" is the session it belongs to, and the page ignores any other:
