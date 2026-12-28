@@ -87,6 +87,7 @@ class Speaker {
     private int limit;
     private final LinkedHashSet<String> out = new LinkedHashSet<>();  // The pieces that are not over, in order.
     private boolean onScreen, bookOpen;
+    private boolean fallen;  // A voice gave up, and the page has not gone on with the next one yet. A stop in between holds for that one too.
     private boolean held;  // ReadingService keeps the app awake.
     private long due, news;  // When the sleep timer is over, or 0. When the voice was last heard of.
     private String last = "";  // Where the session ended by itself. A Stop can come before the page has heard of that.
@@ -140,7 +141,8 @@ class Speaker {
         Engine old, e;
         int mine;
         synchronized (this) {
-            if (!onScreen || !bookOpen) return 0;
+            if (!onScreen || !bookOpen || how != BEST && !fallen) return 0;
+            fallen = false;
             old = drop();
             last = "";
             news = now();
@@ -217,7 +219,7 @@ class Speaker {
 
     private void stopSession(int s, String reason) {
         Engine e;
-        synchronized (this) { e = s == session ? end(reason) : null; }
+        synchronized (this) { e = s == session && engine != null ? end(reason) : null; }
         shut(e);
     }
 
@@ -226,6 +228,7 @@ class Speaker {
         synchronized (this) {
             if (s != session || engine == null) return;
             e = drop();
+            fallen = true;
             try { sink.event(new JSONObject().put("s", s).put("fallback", code).put("id", id).toString()); }
             catch (JSONException never) { }
         }
@@ -268,6 +271,7 @@ class Speaker {
 
     /** Ends the session, with the lock held. The engine it gives back, if any, has to be shut without the lock. */
     private Engine end(String reason) {
+        fallen = false;
         Mark m = engine == null || !ready ? null : engine.at();
         if (m != null) last = put(new JSONObject(), m).toString();
         Engine e = drop();

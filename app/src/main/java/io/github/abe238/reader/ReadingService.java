@@ -39,7 +39,8 @@ public final class ReadingService extends Service {
     /** False when Android does not allow it. The reading then ends with the screen. */
     static boolean start(Context c) {
         Intent i = new Intent(c, ReadingService.class);
-        try { return (Build.VERSION.SDK_INT >= 26 ? c.startForegroundService(i) : c.startService(i)) != null; }
+        // Not startForegroundService: Play comes from the screen, so this is allowed, and Android does not end the app when the speech engine keeps the main thread busy.
+        try { return c.startService(i) != null; }
         catch (IllegalStateException | SecurityException refused) { return false; }
     }
 
@@ -56,7 +57,6 @@ public final class ReadingService extends Service {
             if (speaker == null) stopSelf(id);
             return START_NOT_STICKY;
         }
-        // Android wants the notification after every start, also when the reading is over already.
         if (speaker == null) begin(now);
         try { startForeground(1, notification()); }
         catch (RuntimeException refused) { end(); return START_NOT_STICKY; }
@@ -85,9 +85,8 @@ public final class ReadingService extends Service {
         l.setReferenceCounted(false);
         clock.post(new Runnable() {
             @Override public void run() {
-                if (now == null || !now.dark()) return;
-                l.acquire(LOCK_MS);
-                now.tick();
+                // It looks on when there is nothing to read, because another Play may be on its way. And it lets go itself: the lock counts its time on the main thread, which can hang.
+                if (now != null && now.dark()) { l.acquire(LOCK_MS); now.tick(); } else if (l.isHeld()) l.release();
                 clock.postDelayed(this, LOOK_MS);
             }
         });
@@ -104,7 +103,7 @@ public final class ReadingService extends Service {
         }
         stopForeground(true);
         on = null;
-        stopSelf(newest);  // Not when another start is on its way: Android would count that one as broken.
+        stopSelf(newest);  // Not when another start is on its way.
     }
 
     /** The app was swiped away. */

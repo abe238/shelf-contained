@@ -340,6 +340,15 @@ public class SpeakerTest {
         assertTrue(only);
     }
 
+    @Test public void aStopBetweenTwoVoicesStopsTheSecondOne() {
+        ready("en", 100);
+        last().events.fallback("2:7", "damaged");
+        speaker.stop("remote");
+        assertEquals("headphones said stop before the page went on", 0, speaker.start("en", Speaker.PLAIN));
+        assertTrue("Play does", speaker.start("en", Speaker.BEST) > 0);
+        assertEquals("no voice gave up", 0, speaker.start("en", Speaker.PLAIN));
+    }
+
     @Test public void aFallbackCanComeBeforeTheEngineIsReady() {
         int s = speaker.start("en", Speaker.BEST);
         last().events.fallback("", "offline");

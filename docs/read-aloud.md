@@ -22,13 +22,13 @@ Prices, menus and versions on this page come from the official pages linked here
 
 - If you turn a page yourself or jump somewhere else, **Play** starts at the page you chose.
 - If you change the voice, its speed or its pitch, or the speech engine gets an update, the sentence begins again from its first word (a very long sentence is read in parts, and then the part does).
-- If the battery dies in the middle of a sentence, you may hear the last few seconds again.
+- If the battery dies in the middle of a sentence, or you swipe the app away while it reads, you may hear the last few seconds again.
 - Take a book off the shelf and add the same file again, and it still knows. Another edition is another book.
 - PDF files cannot be read aloud, and books with copy protection do not open here at all.
 
 **Follow along.** The sentence that you hear is marked on the page, and the mark moves with the voice. The app does not know the single words, only the sentences.
 
-**Screen off? Fine.** Press the power button and keep listening. You can also use another app meanwhile. To stop, use **Stop** on the lock screen or in the notification, or the pause button of your headphones. To go on, open the app and tap **Play**: it starts at that moment. The lock screen says "Reading aloud" and not which book. The Google Cloud voice is the exception: it stops when the screen goes off or you leave the app.
+**Screen off? Fine.** Press the power button and keep listening. You can also use another app meanwhile. To stop, use **Stop** on the lock screen or in the notification (newer Android shows **Pause** there, which does the same), or the pause button of your headphones. To go on, open the app and tap **Play**: it starts at that moment. The lock screen says "Reading aloud" and not which book. The Google Cloud voice is the exception: it stops when the screen goes off or you leave the app.
 
 **Falling asleep?** Tap the middle of the page. Under **Stop reading aloud after**, choose 15, 30 or 60 minutes, or **Chapter** for the end of the chapter. The line at the top shows how long is left. When the time is up, the voice stops, even in the middle of a sentence. With a timer, the screen may go dark ten minutes after your last touch, and the voice reads on until its time is up. The next **Play** goes on at that moment. If you stop earlier, the timer stays set, and the next **Play** starts the full time again. After it has stopped the reading once, it is off. If you chose **Keep the screen on**, the screen stays on. Some books put several chapters into one file, or one chapter into several. Then "the end of the chapter" is the end of that file.
 

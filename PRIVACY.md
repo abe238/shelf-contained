@@ -44,7 +44,7 @@ Only after you tap Play in a book.
 **The Google Cloud voice.** Off until you turn it on, accept a warning, and give the app your own Google key. Then, while it reads:
 
 - The text of the book goes to Google, a short piece at a time, up to two pieces ahead of what you hear. With it go the language, the name of the voice, your key, and the package name and certificate fingerprint of the app, so that you can limit the key to this app. Google sees your IP address.
-- It never reads with the screen off or behind another app.
+- It stops when the screen goes off or another app takes the screen.
 - It sends text only between Play and stop. Stopping, closing the book or leaving the app drops every piece that was not sent yet. A piece that was already sent may still finish, for about 20 seconds at most, and its sound is saved, because it may be paid for. **Offline**, turning the voice off, changing or removing the key, and deleting the clips or the book cut the connection at once, and the sound of a piece that was already sent is then lost. Text that has already left cannot be called back.
 - The app does not send the title, the author, your library or your reading place as such. The text can still give the book away.
 - It uses your own Google account and billing. Google's terms apply. Past the free amount, Google charges you. The app counts the characters it sends each month, and stops at a limit that you can lower. It counts this device only. Other devices and apps on the same Google account are not in the count.
