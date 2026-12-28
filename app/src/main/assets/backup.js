@@ -60,8 +60,9 @@ var Backup = (function () {
     }).forEach(function (f) { out.push(f); });
   });
   function oneOf(l) { return function (v) { return l.indexOf(v) >= 0; }; }
+  function yesNo(v) { return typeof v === 'boolean'; }
   var SETTINGS = { size: function (v) { return whole(v, 15, 27); }, font: oneOf(['literata', 'newsreader', 'vollkorn']), theme: oneOf(['day', 'night', 'auto']),
-    bright: function (v) { return v === -1 || part(v); }, warm: part, sort: oneOf(['recent', 'title', 'author']), awake: function (v) { return typeof v === 'boolean'; } };
+    bright: function (v) { return v === -1 || part(v); }, warm: part, sort: oneOf(['recent', 'title', 'author']), awake: yesNo, keys: yesNo };
   var settings = checked(function () { return {}; }, isObject, function (out, v, lost) {
     Object.keys(SETTINGS).forEach(function (k) { if (v[k] === undefined) return; if (SETTINGS[k](v[k])) out[k] = v[k]; else lost(); });
   });

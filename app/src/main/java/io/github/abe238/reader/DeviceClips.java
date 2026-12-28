@@ -32,8 +32,9 @@ import java.util.Map;
  * Only the last few files stay, also after the end: the sentence that was stopped is there again at once when the reading goes on soon.
  * It makes no sound, and it is the same in every build.
  */
-final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
+class DeviceClips extends SpeechEngine implements ClipVoice.Source {
     static final int KEEP = 4;  // The one that is heard, two that wait, and the one before.
+    private static final int PROBE_MS = 5000;
     private static final int HEAD = ClipVoice.Early.HEAD;
 
     private static final class Job {
@@ -77,7 +78,17 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
         });
     }
 
-    void learnForm(Runnable then) { make("a", null, (none, file) -> { if (!closed) then.run(); }); }
+    /** Goes on when the shortest sound was looked at, or without it when that takes too long. */
+    void learnForm(Runnable then) {
+        Runnable once = new Runnable() {
+            private boolean gone;
+            @Override public void run() { if (gone || closed) return; gone = true; then.run(); }
+        };
+        make("a", null, (none, file) -> once.run());
+        after(PROBE_MS, once);
+    }
+
+    void after(long ms, Runnable r) { main.postDelayed(r, ms); }
 
     /** What an earlier reading left: whole files are of use, the others are not. */
     private void sweep() {

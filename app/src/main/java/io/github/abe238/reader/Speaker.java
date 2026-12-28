@@ -22,7 +22,7 @@ import java.util.Locale;
  * {s, fallback: code, id}: the Google voice can go no further, and the voice of the device has to go on at the first letter of that piece, or from the start when id is empty.
  * ms is where in the sound of the piece it began or ended, and key names that sound. They are left out when nobody knows them.
  */
-final class Speaker {
+class Speaker {
     interface Sink { void event(String json); }
 
     /** What an engine reports. Any thread, and possibly before the call that caused it returns. */
@@ -66,6 +66,8 @@ final class Speaker {
     /** What a session reads with: the best there is, the voice of the device from sound files, or that voice as Android speaks it. */
     static final int BEST = 0, DEVICE = 1, PLAIN = 2;
 
+    private static final int AFTER_MS = 2000;
+
     interface Factory { Engine make(Events events, int how); }
 
     private final Factory factory;
@@ -73,6 +75,7 @@ final class Speaker {
     private Engine engine;
     private int session;
     private boolean ready;
+    private long ended;  // When the last session was over, or 0.
     private int limit;
     private final LinkedHashSet<String> out = new LinkedHashSet<>();  // The pieces that are not over, in order.
     private boolean onScreen, bookOpen;
@@ -153,6 +156,11 @@ final class Speaker {
 
     synchronized boolean active() { return engine != null; }
 
+    /** The volume buttons belong to the voice while it reads and for a moment after. Whoever wanted it softer when it stopped does not want another page. */
+    synchronized boolean hasButtons() { return engine != null || ended != 0 && now() - ended < AFTER_MS; }
+
+    long now() { return System.nanoTime() / 1_000_000; }
+
     private void opened(int s, String code, String voice, int max) {
         Engine e = null;
         synchronized (this) {
@@ -231,6 +239,7 @@ final class Speaker {
 
     private Engine drop() {
         Engine e = engine;
+        if (e != null) ended = now();
         engine = null;
         ready = false;
         out.clear();

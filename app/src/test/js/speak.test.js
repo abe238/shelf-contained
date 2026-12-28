@@ -62,10 +62,10 @@ function world(opts = {}) {
       peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
       open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
       stopped: () => { w.ended = (w.ended || 0) + 1; }, spoke: a => { w.last = [w.chap, a]; w.mark = null; }, moment: (ms, key) => { w.mark = Object.assign(w.mark || {}, { ms, key }); }, turned: e => { w.mark = Object.assign(w.mark || {}, { e }); }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
-      hide: () => { w.hid++; }
+      hide: () => { w.hid++; }, hear: (a, b) => { w.lit = a < 0 ? null : w.texts[w.chap].slice(a, b); }, rest: () => { w.rests = (w.rests || 0) + 1; }
     },
     read: x => of(x.root), lang: () => w.lang,
-    ui: { playing: (on, waiting, why) => { w.playing = on; w.waiting = !!waiting; w.whys.push(why || ''); }, say: t => w.messages.push(t), awake: g => { w.awake++; w.clouds.push(!!g); } }
+    ui: { playing: (on, waiting, why) => { w.playing = on; w.waiting = !!waiting; w.whys.push(why || ''); }, say: t => w.messages.push(t), awake: g => { w.awake++; w.clouds.push(!!g); }, slept: () => { w.slept = (w.slept || 0) + 1; } }
   };
   w.c = Speak.controller(w.env);
   w.ev = o => w.c.event(Object.assign({ s: w.session }, o));
@@ -76,6 +76,19 @@ function world(opts = {}) {
 const fire = w => { const x = w.timers.shift(); w.clock += x.ms; x.f(); };
 const ids = w => w.said.map(x => x.id);
 
+(async () => { // The sleep timer, and the sentence that is shown.
+  const K = 'a'.repeat(32) + '.5000', nap = w => w.timers.filter(t => t.ms === 15 * 60000), rest = w => [w.playing, w.slept, w.rests, w.ended, w.c.until()];
+  let w = world(); w.ready(); eq(w.lit, undefined, 'nothing shows before the first sound'); w.ev({ start: '1:0', ms: 0 }); eq(w.lit, 'First chapter.'); w.ev({ done: '1:0' }); w.ev({ start: '1:1', ms: 0 }); eq(w.lit, 'It has some sentences in it, and each one is short enough.'); w.c.laid(); assert(/^It has/.test(w.lit), 'drawn again in a new layout'); w.c.left(); eq(w.lit, null, 'gone at the end');
+  w = world(); w.c.nap(15); eq(w.timers.length, 0, 'chosen before Play, nothing runs yet'); w.ready(); eq([nap(w).length, w.c.until()], [1, { nap: 15, min: 15 }]); w.ev({ start: '1:0', ms: 0 }); w.clock += 5.5 * 60000; eq(w.c.until().min, 10);
+  w.c.toggle(); eq([nap(w).length, w.c.until()], [0, { nap: 15, min: 0 }], 'a stop keeps the choice'); w.ready(); w.ev({ start: '1:0', ms: 0 }); eq([nap(w).length, w.c.until().min], [1, 15], 'and Play begins the whole time again');
+  const ended = w.ended; w.at = { id: '2:0', ms: 1234, key: K }; w.at.id = '1:0'; nap(w)[0].f(); eq(rest(w), [false, 1, 1, ended + 1, { nap: 0, min: 0 }], 'it stops, once'); eq(w.mark, { ms: 1234, key: K }, 'and keeps the moment'); w.at = null; w.ready(); eq(nap(w).length, 0, 'the next Play has no timer');
+  w = world(); w.ready(); w.c.nap(15); eq(nap(w).length, 1, 'chosen while it reads, it begins now'); w.c.nap(0); eq(nap(w).length, 0); w.c.nap(15); w.ev({ fallback: 'file', id: '1:0' }); eq([nap(w).length, w.c.until().min], [1, 15], 'another voice does not begin it again');
+  // To the end of the chapter: the next one with words is opened, and nothing of it is spoken.
+  const through = async w => { for (let k = 0; k < w.said.length; k++) { const id = w.said[k].id; if (id[0] !== '1') break; w.ev({ start: id, ms: 0 }); w.ev({ done: id }); } await w.tick(); };
+  w = world(); w.c.nap(-1); w.ready(); await through(w); eq([w.chap, w.opens, rest(w), w.said.some(x => x.id[0] === '2'), w.messages], [2, [2], [false, 1, 1, 1, { nap: 0, min: 0 }], false, []]);
+  w = world({ texts: [CHAPTERS[0]] }); w.c.nap(-1); w.ready(); await through(w); eq([w.chap, w.opens, rest(w).slice(0, 3)], [0, [], [false, 1, 1]], 'the last chapter');
+  w = world({ texts: ['  ', CHAPTERS[0]] }); w.c.nap(-1); w.ready(); await w.tick(); eq([w.chap, w.playing, w.said.length > 0], [1, true, true], 'a chapter without words is not the one that ends');
+})().catch(e => { console.error(e); process.exit(1); });
 (async () => { // The moment in the sound of a sentence.
   const K = 'a'.repeat(32) + '.5000', J = 'b'.repeat(32) + '.6000';
   let w = world(); w.ready(); eq(w.from[0], [0, ''], 'the first time from the first letter'); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ start: '1:1', ms: 0 });

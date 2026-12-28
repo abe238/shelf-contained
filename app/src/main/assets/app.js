@@ -14,7 +14,7 @@
   var put = function (k, v) { Native.store(k, JSON.stringify(v)); };
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-  function usual(s) { return { size: s.size || 19, font: s.font || 'literata', bright: s.bright == null ? -1 : s.bright, warm: s.warm || 0, sort: s.sort || 'recent', theme: s.theme || 'day', awake: s.awake === true }; }
+  function usual(s) { return { size: s.size || 19, font: s.font || 'literata', bright: s.bright == null ? -1 : s.bright, warm: s.warm || 0, sort: s.sort || 'recent', theme: s.theme || 'day', awake: s.awake === true, keys: s.keys === true }; }
   var set = usual(get('settings', {}));
   var places = get('places', {}), books = [], info = {};
 
@@ -465,6 +465,7 @@
     $('view').style.top = TOP + 'px'; $('view').style.height = H + 'px';
     var s = $('c').style; s.left = $('foot').style.left = $('foot').style.right = side + 'px'; s.width = colW + 'px'; s.height = H + 'px';
     s.webkitColumnWidth = s.columnWidth = colW + 'px'; s.webkitColumnGap = s.columnGap = W - colW + 'px';
+    $('heard').style.left = side + 'px';
     s.font = set.size + 'px/' + lh + 'px ' + set.font + ', serif';
   }
   function count() { pages = Math.max(1, Math.round(($('c').scrollWidth + W - colW) / W)); allShown = !!Native.exploring() || sprawls(); }
@@ -499,7 +500,7 @@
   function go(p, animate) {
     page = Math.max(0, Math.min(pages - 1, p)); near();
     $('c').className = animate ? 'turn' : '';
-    $('c').style.transform = 'translate3d(' + -page * W + 'px,0,0)';
+    $('heard').className = $('c').className; $('heard').style.transform = $('c').style.transform = 'translate3d(' + -page * W + 'px,0,0)';
     label();
   }
   function imagesReady(my) { // A picture that comes later still moves the text, so the pages are counted again then.
@@ -532,7 +533,7 @@
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
       if (my !== token) return;
       sheet.textContent = r[0].css; measure();
-      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; c.appendChild(r[0].frag.cloneNode(true)); chapterIn();
+      if (picking) endPick(); var c = $('c'); c.className = ''; c.textContent = ''; hear(-1); c.appendChild(r[0].frag.cloneNode(true)); chapterIn();
       chap = i; broken = !!r[0].bad; chars = c.textContent.length; paintHighlights(); if (at.hit) paintHit(at.hit);
       return imagesReady(my).then(function () {
         if (my !== token) return;
@@ -658,6 +659,21 @@
   function moved() { return W !== window.innerWidth || tallAt !== window.innerHeight; }
   function reflow() { if (picking) endPick(); var at = spot(); measure(); fitImages(); count(); go(find(at)); if (window.Shelf && Shelf.read.laid) Shelf.read.laid(); }
 
+  // The boxes behind the letters a to b, which are read aloud now. None below 0.
+  function hear(a, b) {
+    var box = $('heard'), w, n, seen = 0, r, from, f; box.textContent = ''; box.hidden = !(a >= 0); if (box.hidden) return;
+    w = texts(); r = document.createRange(); from = $('c').getBoundingClientRect(); f = document.createDocumentFragment();
+    while (seen < b && (n = w.nextNode())) {
+      var len = bareLength(n.data);
+      if (seen + len > a && /\S/.test(n.data)) {
+        r.setStart(n, a > seen ? rawIndex(n.data, a - seen) : 0); r.setEnd(n, b < seen + len ? rawIndex(n.data, b - seen) : n.length);
+        [].forEach.call(r.getClientRects(), function (q) { if (!q.width) return; var i = el('i'); i.style.cssText = 'left:' + (q.left - from.left) + 'px;top:' + (q.top - from.top) + 'px;width:' + q.width + 'px;height:' + q.height + 'px'; f.appendChild(i); });
+      }
+      seen += len;
+    }
+    box.appendChild(f);
+  }
+
   // ---------------------------------------------------------------- marks on the text
   // Highlights are stored as character positions that ignore the hyphens we add.
   function wrap(a, b, cls, idx) {
@@ -769,6 +785,11 @@
     var k = e.keyCode, d = k === 39 || k === 34 || (k === 32 && !e.shiftKey) ? 1 : k === 37 || k === 33 || k === 32 ? -1 : 0;
     if (d) { e.preventDefault(); chrome(false); turn(d); } else if (k === 13 || k === 9 || k === 23) { e.preventDefault(); chrome(true); $('home').focus(); }
   });
+  // A volume button, when they turn pages. False when something lies over the page.
+  window.volumeKey = function (d) {
+    if (!book || shownCard || picking || !$('toc').hidden || !$('hunt').hidden || !$('about').hidden) return false;
+    touched(); chrome(false); turn(d); return true;
+  };
   ['touchstart', 'mousedown'].forEach(function (n) { document.addEventListener(n, function () { document.body.classList.remove('keys'); }, { passive: true }); });
   function plainId(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
   function follow(h) {
@@ -799,11 +820,12 @@
   $('home').onclick = closeBook;
   $('prev').onclick = function () { turn(-1); tell(); }; $('next').onclick = function () { turn(1); tell(); }; $('show').onclick = function (e) { e.stopPropagation(); chrome(true); $('home').focus(); };
   function tell() { setTimeout(function () { if (book && !busy) speak(chapterName() + ', ' + $('pct').textContent + (pdf ? ' of the book' : ', page ' + (page + 1) + ' of ' + pages + ' in this chapter')); }, 500); }
-  function controls() { if (pdf) Pdf.knob(); else $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); }
+  function controls() { if (pdf) Pdf.knob(); else $('size').value = set.size; $('bright').value = set.bright < 0 ? 50 : set.bright * 100; $('warm').value = set.warm * 100; [].forEach.call($('fonts').children, function (b) { var on = b.getAttribute('data-f') === set.font; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); [].forEach.call($('themes').children, function (b) { var on = b.getAttribute('data-t') === set.theme; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); $('stayon').className = set.awake ? 'on' : ''; $('stayon').setAttribute('aria-pressed', set.awake); $('keys').className = set.keys ? 'on' : ''; $('keys').setAttribute('aria-pressed', set.keys); Native.volumeTurns(set.keys); }
   function resize(n) { n = Math.max(15, Math.min(27, n)); if (pdf) return Pdf.zoom(n); if (n === set.size || busy) return controls(); set.size = n; put('settings', set); controls(); reflow(); }
   $('smaller').onclick = function () { resize(+$('size').value - 1); }; $('larger').onclick = function () { resize(+$('size').value + 1); };
   $('size').onchange = function () { resize(+this.value); };
   $('stayon').onclick = function () { set.awake = !set.awake; put('settings', set); controls(); touched(); }; // Turned off, the usual ten minutes start now.
+  $('keys').onclick = function () { set.keys = !set.keys; put('settings', set); controls(); };
   $('fonts').onclick = function (e) { var f = e.target.getAttribute('data-f'); if (!f || busy) return; save(); var my = ++token; busy = true; faces(f).then(function () { if (my !== token) return; busy = false; set.font = f; put('settings', set); controls(); reflow(); }); };
   // Auto uses the room-light sensor. The gap between the two levels stops it from flickering back and forth.
   var dark = get('night', false), nightTimer = 0;
@@ -902,6 +924,8 @@
     stopped: function () { if (busy) given = true; else if (unheard) { unheard = false; unread = true; } save(); },
     keep: function () { save(); },
     hide: function () { chrome(false); },
+    hear: hear, // Shows which letters are spoken.
+    rest: function () { if (set.awake) return; clearTimeout(idleTimer); awake('reading', false); }, // Nobody reads any more, so the screen may go dark now.
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
     left: null, laid: null, tell: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
   };

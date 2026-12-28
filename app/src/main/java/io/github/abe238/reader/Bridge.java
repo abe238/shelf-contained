@@ -129,6 +129,8 @@ final class Bridge {
     /** Brightness 0.01 to 1, or below zero for the device's own setting. Warmth 0 to 1. */
     @JavascriptInterface public void light(double bright, double warm) { app.runOnUiThread(() -> app.light(bright, warm)); }
     @JavascriptInterface public void fullScreen() { app.runOnUiThread(() -> app.fullScreen()); }
+    /** Whether the volume buttons turn the pages of an open book. */
+    @JavascriptInterface public void volumeTurns(boolean on) { app.volumeTurns = on; }
     @JavascriptInterface public void awake(boolean on) { app.runOnUiThread(() -> app.awake(on)); }
 
     // ---- outside

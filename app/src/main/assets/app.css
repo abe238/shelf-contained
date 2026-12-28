@@ -10,8 +10,8 @@
 @font-face{font-family:vollkorn;font-weight:600;src:url(fonts/vollkorn-700-normal.woff2)}
 @font-face{font-family:figtree;src:url(fonts/figtree-400-normal.woff2)}
 @font-face{font-family:figtree;font-weight:600;src:url(fonts/figtree-600-normal.woff2)}
-:root{--paper:#f8f9f8;--panel:#eceeed;--ink:#1d2322;--mut:#5f6967;--line:#cbd0ce;--acc:#0f6b62;--on:#f3f8f6;--edge:#b9c0be;--hair:#e1e5e3;--field:#fdfefd;--hl:#f4e2a1;--book:134px}
-.night{--paper:#17110d;--panel:#241a13;--ink:#d9ac78;--mut:#a07c55;--line:#4a3727;--acc:#d9ac78;--on:#17110d;--edge:#5d4632;--hair:#2e2118;--field:#201710;--hl:#5c3d14}
+:root{--heard:#d3e7e2;--paper:#f8f9f8;--panel:#eceeed;--ink:#1d2322;--mut:#5f6967;--line:#cbd0ce;--acc:#0f6b62;--on:#f3f8f6;--edge:#b9c0be;--hair:#e1e5e3;--field:#fdfefd;--hl:#f4e2a1;--book:134px}
+.night{--heard:#33291f;--paper:#17110d;--panel:#241a13;--ink:#d9ac78;--mut:#a07c55;--line:#4a3727;--acc:#d9ac78;--on:#17110d;--edge:#5d4632;--hair:#2e2118;--field:#201710;--hl:#5c3d14}
 .night #c img,.night #c svg{opacity:.82}
 /* The same shade as that opacity, but one flat layer, because 190 blended pictures took a quarter second. */
 .night .cover:not(.plain)::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(36,26,19,.18)}
@@ -92,7 +92,10 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #reader{position:relative;height:100%}
 #view{touch-action:none;position:absolute;left:0;right:0;overflow:hidden}
 #c{position:absolute;top:0;-webkit-column-fill:auto;column-fill:auto;will-change:transform;text-align:justify;word-wrap:break-word;-webkit-hyphens:manual;hyphens:manual;-webkit-font-feature-settings:"liga","onum";font-feature-settings:"liga","onum";orphans:2;widows:2}
-#c.turn{transition:transform 180ms cubic-bezier(.22,1,.36,1)}
+/* What is read aloud now: boxes under the text, which moves with it. The text itself is not touched, because that would lay out the whole chapter again. */
+#heard{position:absolute;top:0;pointer-events:none}
+#heard i{position:absolute;border-radius:2px;background:var(--heard)}
+#c.turn,#heard.turn{transition:transform 180ms cubic-bezier(.22,1,.36,1)}
 #foot{position:absolute;left:38px;right:38px;bottom:16px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
 #wait{position:absolute;top:0;left:50%;-webkit-transform:translateX(-50%);transform:translateX(-50%);max-width:100%;height:40px;padding:0 16px;display:flex;align-items:center;font-size:13px;color:var(--mut)}
 #wait svg{width:16px;height:16px;flex:none;margin-right:7px}
@@ -100,7 +103,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #view.dim #c{visibility:hidden}
 #view.dim .near{visibility:visible}
 /* A PDF. Its pages are pictures, so what needs text is hidden. */
-#pdf,.pdf #view,.pdf #seekword,.pdf #fonts,.pdf #listen,.pdf #voices,.pdf #wait{display:none}
+#pdf,.pdf #view,.pdf #seekword,.pdf #fonts,.pdf #listen,.pdf #voices,.pdf #nap,.pdf #wait{display:none}
 .pdf #pdf{display:block;position:absolute;top:0;left:0;right:0;bottom:0;touch-action:none}
 .pdf #foot{left:38px!important;right:38px!important;pointer-events:none}
 #pages{position:absolute;top:0;left:0;right:0;bottom:44px;overflow:hidden}
@@ -145,10 +148,14 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .ends #where{flex:1;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ends #pct2{width:auto;margin-left:12px}
 .ser{font:17px/1 literata,serif;padding:12px 14px 12px 0}.ser.big{font-size:29px;padding:8px 0 8px 14px}
-#fonts,#themes,#stay{display:flex;margin:8px -4px 10px}
+#fonts,#themes,#stay,#nap{display:flex;margin:8px -4px 10px}
+#nap{flex-wrap:wrap}
+#nap p{width:100%;margin:0 4px 8px}
+#nap button{padding:12px 0!important;font-size:14px!important}
+#stay button{font-size:15px!important}
 #themes button{font-size:15px!important;padding:10px 2px!important}
-#fonts button,#themes button,#stay button{flex:1;margin:0 4px;padding:12px 2px;border-radius:6px;border:1px solid var(--edge);font-size:17px}
-#fonts button.on,#themes button.on,#stay button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+#fonts button,#themes button,#stay button,#nap button{flex:1;margin:0 4px;padding:12px 2px;border-radius:6px;border:1px solid var(--edge);font-size:17px}
+#fonts button.on,#themes button.on,#stay button.on,#nap button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}
 [data-f=literata]{font-family:literata!important}[data-f=newsreader]{font-family:newsreader!important}[data-f=vollkorn]{font-family:vollkorn!important}
 input[type=range]{-webkit-appearance:none;flex:1;width:100%;min-width:0;height:40px;background:none;outline:0}
 input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--line)}

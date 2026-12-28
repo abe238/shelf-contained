@@ -32,6 +32,7 @@ import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -295,6 +296,28 @@ public final class MainActivity extends Activity {
         if (web == null) return;
         web.evaluateJavascript("window.back?back():false", handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
     }
+
+    // ---- the volume buttons, when the person wants them to turn pages
+
+    volatile boolean volumeTurns;
+    private int heldKey;  // The volume button that is down and was taken from Android, or 0.
+
+    @SuppressLint("RestrictedApi")
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k != KeyEvent.KEYCODE_VOLUME_UP && k != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            heldKey = volumeTurns && web != null && inBook() && !speaker.hasButtons() ? k : 0;
+            if (heldKey != 0) web.evaluateJavascript("window.volumeKey?volumeKey(" + (k == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1) + "):false", taken -> {
+                // Something lies over the page, so the button does what it always does.
+                if (!"true".equals(taken)) ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustSuggestedStreamVolume(
+                    k == KeyEvent.KEYCODE_VOLUME_DOWN ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_RAISE, AudioManager.USE_DEFAULT_STREAM_TYPE, AudioManager.FLAG_SHOW_UI);
+            });
+        }
+        return heldKey == k || super.dispatchKeyEvent(e);  // All of one press goes the same way, also when the reading begins or ends in the middle.
+    }
+
+    private synchronized boolean inBook() { return book != null || pdf != null; }
 
     // ---- room light, for the automatic night mode
 

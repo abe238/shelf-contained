@@ -105,17 +105,20 @@ var Speak = (function () {
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
   // env = { native: { start(lang, how) -> session, say(session, id, text, ms, key), stop() -> mark, where() -> mark }, lang(), read({root}) -> { text, breaks, gaps },
   //         wait(ms, f) -> function that calls it off, time(),
-  //         page: { now() -> with said, the start of the sentence that was spoken last in this chapter, or -1, and mark, the moment in its sound, where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, spoke(offset), moment(ms, key), turned(offset), began(), stopped(), keep(), hide() },
-  //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
+  //         page: { now() -> with said, the start of the sentence that was spoken last in this chapter, or -1, and mark, the moment in its sound, where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, spoke(offset), moment(ms, key), turned(offset), began(), stopped(), keep(), hide(), hear(from, to), rest() },
+  //         ui: { playing(on, waiting, why), say(text, code), awake(google), slept() } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
   // The page says left() at the start of every move of the person, when the person marks text, and when the book closes, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
   // The page also keeps where the last piece started, and forgets it at a move, so the next Play goes on there, also in another layout or on another day.
   // With it goes the moment in the sound of that piece: ms, the key that names the sound, and e, the letter the page had been turned to in the middle of it.
   // Another voice, speed or text has another key, and then Android starts the piece at its first letter.
   function controller(env) {
-    var s = null, told = '', pace = 65, off = null; // told: why the Google voice failed the last time, so the same reason is not explained at every Play.
+    var s = null, told = '', pace = 65, off = null, nap = 0, due = 0, woken = null; // told: why the Google voice failed the last time, so the same reason is not explained at every Play.
     function still() { if (off) off(); off = null; }
-    function end() { still(); if (s) { s = null; env.ui.playing(false); } }
+    function end() { still(); clock(false); if (s) { s = null; env.page.hear(-1); env.ui.playing(false); } }
+    // The sleep timer. nap: minutes, -1 for the end of the chapter, 0 for off. It is kept until it has stopped a reading, and every Play begins the whole time again, so a touch by mistake does not make the voice read all night.
+    function clock(on) { if (woken) woken(); woken = null; due = 0; if (on && nap > 0) { due = env.time() + nap * 60000; woken = env.wait(nap * 60000, sleep); } }
+    function sleep() { nap = 0; stopHere(); env.page.stopped(); env.page.rest(); env.ui.slept(); }
     function stopHere() { if (s) mark(env.native.stop()); end(); }
     // Where the sound is. The piece can be the next one already, when the news of its start is still on the way.
     function mark(m) {
@@ -127,7 +130,7 @@ var Speak = (function () {
       env.ui.playing(true, true); env.page.hide();
       s = { n: 0, ready: false, seq: 0, pieces: [], heard: -1, next: 0, chap: now.chap, lang: now.lang, spoke: false, waiting: true, spot: -1, again: -1, why: '', later: null, mark: null, back: null, kept: null };
       s.n = env.native.start(now.lang, 0);
-      if (!s.n) { end(); env.ui.say(WHY.engine, 'engine'); }
+      if (!s.n) { end(); env.ui.say(WHY.engine, 'engine'); } else clock(true);
     }
     function calm(f) { if (env.page.where()) f(); else s.later = f; } // While a typeface loads there is no page to turn, so it waits for laid().
     function load(now, from, at) { // at: cut from exactly this letter.
@@ -139,7 +142,7 @@ var Speak = (function () {
     // The next chapter with something to say, or the end of the book. The ones without are looked at and not opened, so neither the page nor the place moves for them.
     function advance() {
       var mine = s, i = s.chap, skipped = 0; s.seq++; // Late news of this chapter counts no more.
-      function give(say) { stopHere(); if (say) env.ui.say(WHY.nothing, 'nothing'); }
+      function give(say) { if (nap < 0 && mine.spoke) return sleep(); stopHere(); if (say) env.ui.say(WHY.nothing, 'nothing'); }
       (function next() {
         if (++i >= mine.chapters) return give(!mine.spoke);
         env.page.peek(i).then(function (x) {
@@ -149,6 +152,7 @@ var Speak = (function () {
             env.page.open(i).then(function () {
               if (s !== mine) return;
               var now = env.page.now(); if (!now || now.chap !== i) return stopHere();
+              if (nap < 0 && mine.spoke) return sleep(); // The next Play begins with this chapter.
               load(now, 0);
             });
           });
@@ -188,7 +192,7 @@ var Speak = (function () {
       if (s.google) told = '';
       s.heard = k; env.page.spoke(s.spot = Math.max(s.pieces[k].a, s.from)); // A word that began on the page before does not turn back to it.
       if (back) { env.page.moment(ms, back.key); if (back.e > s.spot && back.e < s.pieces[k].b) env.page.turned(s.spot = back.e); } s.back = null; // It goes on in the middle, on the page that was open then.
-      follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google); pump();
+      env.page.hear(s.pieces[k].a, s.pieces[k].b); follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google); pump();
     }
     function over() { still(); follow(s.spot = s.pieces[s.heard].b - 1); env.page.keep(); advance(); } // The last letter may stand pages after the start of the piece.
     function event(e) {
@@ -207,8 +211,10 @@ var Speak = (function () {
       }
     }
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
-    function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) { follow(s.spot); if (s.heard >= 0) ahead(s.heard, s.since); } if (f) f(); } // The end of the page is somewhere else now.
+    function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) { follow(s.spot); if (s.heard >= 0) { env.page.hear(s.pieces[s.heard].a, s.pieces[s.heard].b); ahead(s.heard, s.since); } } if (f) f(); } // The end of the page is somewhere else now.
     return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: stopHere, laid: laid,
+      nap: function (m) { nap = m; clock(!!s); }, // Chosen while it reads, the time begins now.
+      until: function () { return { nap: nap, min: due ? Math.max(1, Math.ceil((due - env.time()) / 60000)) : 0 }; },
       tell: function () { if (s && s.heard >= 0) mark(env.native.where()); return !!s; } }; // The page asks before it stores the place.
   }
 
@@ -248,13 +254,18 @@ var Speak = (function () {
         playing: function (on, waiting, why) {
           icon.setAttribute('d', on ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z'); btn.setAttribute('aria-label', on ? 'Stop reading aloud' : 'Read aloud'); btn.setAttribute('aria-pressed', on);
           state = waiting ? 'Getting the voice ready\u2026' : on ? 'Reading aloud.' + (why ? ' ' + why : '') : OFF;
-          pill(on ? waiting ? state : 'Reading aloud' : ''); Shelf.speak(waiting ? state : '');
+          pill(on ? waiting ? state : 'Reading aloud' + ends() : ''); Shelf.speak(waiting ? state : '');
           $('voices').hidden = false; if (card && card.open()) card.now(state); // From the first Play on.
         },
         say: function (t, code) { if (/^no_|^network/.test(code)) { works = false; voices(t); } else Shelf.card({ text: t }); },
-        awake: function (cloud) { if (!cloud) works = true; else pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
+        slept: function () { naps(); },
+        awake: function (cloud) { if (!cloud) works = true; pill((cloud ? 'Google voice, ' + count(Native.googleUsed()) + ' characters used this month' : 'Reading aloud') + ends()); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });
+    function ends() { var u = c.until(); return u.nap < 0 ? ', to the end of the chapter' : u.min ? ', ' + u.min + ' min left' : ''; }
+    function naps() { var m = c.until().nap; [].forEach.call($('nap').querySelectorAll('button'), function (b) { var on = +b.getAttribute('data-m') === m; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); }
+    $('nap').onclick = function (e) { var m = e.target.getAttribute('data-m'); if (m == null) return; c.nap(+m); naps(); if (state && !$('wait').hidden && state !== 'Getting the voice ready\u2026') pill('Reading aloud' + ends()); };
+    naps();
     btn.onclick = $('wait').onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid; Shelf.read.tell = c.tell;
   }
   return { cursor: cursor, wordStart: wordStart, read: read, controller: controller, say: say };

@@ -38,6 +38,7 @@ public class DeviceClipsTest {
     };
     private byte[] head = new byte[44];
     private int size = 100;  // Of the next file.
+    private Runnable limit;
     private boolean later;  // The engine does not finish by itself.
     private final List<String> ids = new ArrayList<>();
 
@@ -48,7 +49,9 @@ public class DeviceClipsTest {
             @Override public ContentResolver getContentResolver() { return null; }
             @Override public PackageManager getPackageManager() { return null; }
             @Override public SharedPreferences getSharedPreferences(String name, int mode) { return memory; }
-        }, events);
+        }, events) {
+            @Override void after(long ms, Runnable r) { limit = r; }
+        };
         c.voice = "v";
         c.tts = new TextToSpeech(null, null) {
             @Override public Voice getVoice() {
@@ -134,6 +137,21 @@ public class DeviceClipsTest {
         ask(c, "One.");
         assertNull(c.early("One."));
         assertEquals(0, stored);
+    }
+
+    @Test public void aVoiceThatSaysNothingAboutTheShortestFileOpensAfterAWhile() {
+        DeviceClips c = clips();
+        later = true;
+        c.learnForm(() -> heard.add("open"));
+        limit.run();
+        assertEquals(Arrays.asList("open"), heard);
+        c.new Progress().onDone(ids.get(0));
+        assertEquals("once", Arrays.asList("open"), heard);
+        c = clips();
+        c.learnForm(() -> heard.add("again"));
+        c.end();
+        limit.run();
+        assertEquals("not after the end", Arrays.asList("open"), heard);
     }
 
     private void ask(DeviceClips c, String text) { c.clip(text, (code, f) -> heard.add(code + ":" + (f == null ? "none" : f.length() + (f.getName().equals(DeviceClips.key(c.manner(), text) + ".wav") ? "" : " " + f.getName())))); }

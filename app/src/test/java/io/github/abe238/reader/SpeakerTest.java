@@ -63,6 +63,22 @@ public class SpeakerTest {
         assertTrue(heard.isEmpty() && engines.isEmpty());
     }
 
+    @Test public void theVolumeButtonsBelongToTheVoiceUntilAMomentAfterIt() {
+        final long[] clock = { 0 };
+        Speaker s = new Speaker((e, how) -> new Fake(e), json -> { }) { @Override long now() { return clock[0] + 1; } };
+        s.screen(true);
+        s.book(true);
+        assertFalse("nothing was read", s.hasButtons());
+        s.start("en", Speaker.BEST);
+        clock[0] = 60_000;
+        assertTrue(s.hasButtons());
+        s.stop("pause");
+        clock[0] += 1999;
+        assertTrue("whoever wanted it softer does not want another page", s.hasButtons());
+        clock[0] += 1;
+        assertFalse(s.hasButtons());
+    }
+
     @Test public void startsAndHearsReady() {
         int s = ready("en-GB", 4000);
         assertEquals(1, s);
