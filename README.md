@@ -145,6 +145,8 @@ On a book's page on one of those sites, tap EPUB or EPUB3. Then open the downloa
 
 Eyes tired? Tap **Play** in a book and the tablet reads it to you, turning the pages as it goes. A line at the top says that it is reading. Tap that line to stop.
 
+Stop in the middle of a page and come back tomorrow: **Play** picks up at the same sentence, even if you closed the book or restarted the tablet. Turn the page yourself, and it starts from the page you chose.
+
 - **Out of the box:** the voice that is already on your device. Free, offline, occasionally a robot.
 - **Less robot:** on Android 10 or newer, add [SherpaTTS](https://f-droid.org/packages/org.woheller69.ttsengine/) from F-Droid. Also free, also offline.
 - **Fancy:** a Google Cloud voice with your own key. Off until you turn it on. The text of the book goes to Google while it reads, and past the free amount Google charges you.
@@ -164,7 +166,7 @@ The **Offline** button at the top turns every connection off. The app also conne
 - Android 6.0 (API 23) or newer.
 - Android System WebView version 60 or newer. If it is older, the app shows a plain screen that says so and asks you to update WebView in the Play Store.
 
-Version 1.3.0 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud ran on the tablet with its Google voice, with the sound turned off, and the Google Cloud voice has never run with a real key.
+Version 1.3.1 was tested on one Android 6 tablet and on emulators with Android 10 and 16. No real phone has run it yet. Read aloud ran on the tablet with its Google voice, with the sound turned off, and the Google Cloud voice has never run with a real key.
 
 ## Build
 

@@ -1,5 +1,13 @@
 # Changes
 
+## 1.3.1
+
+- Read aloud picks up at the same sentence, also tomorrow. Stop in the middle of a page, close the book, restart the tablet: **Play** goes on at the start of the sentence where the voice stopped. Before, that only worked while the book stayed open, and otherwise it began at the top of the page. A reader asked for this.
+- It still works after you change the text size, the typeface or the way you hold the tablet.
+- Turn a page yourself, or jump somewhere else, and **Play** starts at the page you chose.
+- If the tablet dies while it reads, **Play** may go back a few seconds.
+- The sentence is part of your backup.
+
 ## 1.3.0
 
 - Reads PDF files without a password. Each page is shown the way it was made, and it fits the screen when you open it.
