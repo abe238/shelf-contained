@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -35,6 +36,7 @@ public class DeviceClipsTest {
         @Override public void interrupted(String reason) { heard.add(reason); }
         @Override public void fallback(String id, String code) { throw new AssertionError(); }
     };
+    private byte[] head = new byte[44];
     private int size = 100;  // Of the next file.
     private boolean later;  // The engine does not finish by itself.
     private final List<String> ids = new ArrayList<>();
@@ -45,6 +47,7 @@ public class DeviceClipsTest {
             @Override public File getCacheDir() { return cache.getRoot(); }
             @Override public ContentResolver getContentResolver() { return null; }
             @Override public PackageManager getPackageManager() { return null; }
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) { return memory; }
         }, events);
         c.voice = "v";
         c.tts = new TextToSpeech(null, null) {
@@ -54,7 +57,7 @@ public class DeviceClipsTest {
             @Override public int synthesizeToFile(CharSequence text, Bundle b, File f, String id) {
                 made.add(text.toString());
                 ids.add(id);
-                try { Files.write(f.toPath(), new byte[size]); } catch (IOException e) { return ERROR; }
+                try { Files.write(f.toPath(), java.util.Arrays.copyOf(java.util.Arrays.copyOf(head, 44), size)); } catch (IOException e) { return ERROR; }
                 if (!later) c().new Progress().onDone(id);
                 return SUCCESS;
             }
@@ -64,6 +67,47 @@ public class DeviceClipsTest {
     }
 
     private DeviceClips now;
+    private int stored;
+    /** Remembers that something was stored, and nothing else. */
+    private final SharedPreferences memory = (SharedPreferences) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { SharedPreferences.class }, (x, m, a) -> m.getName().equals("edit")
+        ? java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { SharedPreferences.Editor.class }, (e, n, b) -> { if (n.getName().equals("apply")) { stored++; return null; } return e; }) : a[1]);
+
+    private static byte[] wav(int rate, int channels, int bits) {
+        return java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN).put("RIFF".getBytes()).putInt(0).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) channels)
+            .putInt(rate).putInt(0).putShort((short) 0).putShort((short) bits).put("data".getBytes()).putInt(0).array();
+    }
+
+    @Test public void onlyAPlainFileOfAKnownFormIsReadWhileItGrows() {
+        DeviceClips c = clips();
+        head = wav(22050, 1, 16);
+        later = true;
+        ask(c, "One.");
+        assertNull("the first file of a voice says what its sound is like", c.early("One."));
+        c.new Progress().onDone(ids.get(0));
+        assertEquals("and that is remembered", 1, stored);
+        size = 44 + 22050 * 2 * 3;
+        ask(c, "Two.");
+        assertNull("not asked for", c.early("Three."));
+        ClipVoice.Early e = c.early("Two.");
+        assertEquals("22050 1 -1 0", e.rate + " " + e.channels + " " + e.size + " " + e.length());
+        assertSame("one for a piece", e, c.early("Two."));
+        c.new Progress().onDone(ids.get(1));
+        assertEquals("whole, and under its own name", "3000 true false", e.length() + " " + e.file.isFile() + " " + e.failed);
+        ask(c, "Three.");
+        e = c.early("Three.");
+        c.new Progress().onError(ids.get(2), -1);
+        assertTrue(e.failed);
+        head = wav(16000, 1, 16);
+        ask(c, "Four.");
+        e = c.early("Four.");
+        c.new Progress().onDone(ids.get(3));
+        assertTrue("another form than it was played in", e.failed);
+        head = wav(22050, 1, 8);
+        ask(c, "Five.");
+        c.new Progress().onDone(ids.get(4));
+        ask(c, "Six.");
+        assertNull("a form that this app does not read", c.early("Six."));
+    }
 
     private void ask(DeviceClips c, String text) { c.clip(text, (code, f) -> heard.add(code + ":" + (f == null ? "none" : f.length() + (f.getName().equals(DeviceClips.key(c.manner(), text) + ".wav") ? "" : " " + f.getName())))); }
 

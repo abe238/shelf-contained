@@ -146,7 +146,7 @@ public class ClipPlayerTest {
 
     @Test public void aPlaceInAnotherSoundIsTheBeginning() throws Exception {
         from = 1000;
-        of = 0;
+        of = -1;
         play();
         now.prepared.onPrepared(now);
         assertEquals(Arrays.asList("started 2500"), heard);

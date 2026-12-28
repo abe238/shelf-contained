@@ -26,6 +26,7 @@ final class CloudClips implements ClipVoice.Source {
     }
 
     @Override public void clip(String text, Cloud.Clip to) { reading.clip(text, to); }
+    @Override public ClipVoice.Early early(String text) { return null; }  // Google sends a clip whole.
     @Override public void broken(File clip) { reading.broken(clip); }
     @Override public boolean spare() { return true; }
 

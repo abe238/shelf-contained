@@ -35,6 +35,13 @@ final class ClipPlayer implements ClipVoice.Player {
         main.postDelayed(() -> { from = -1; heard.done(); }, (ms - begin) / 10);
     }
 
+    /** Waits for the whole file. Nothing is heard here anyway. */
+    @Override public void stream(ClipVoice.Early clip, long at, long of, ClipVoice.Heard heard) {
+        if (clip.failed) heard.failed();
+        else if (clip.size >= 0) play(clip.file, at, of, heard);
+        else main.postDelayed(() -> stream(clip, at, of, heard), 20);
+    }
+
     @Override public long at() {
         long f = from;
         return f < 0 ? -1 : Math.min(length, f + (SystemClock.elapsedRealtime() - since) * 10);

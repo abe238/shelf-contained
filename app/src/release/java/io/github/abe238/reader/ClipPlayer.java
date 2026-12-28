@@ -2,17 +2,34 @@ package io.github.abe238.reader;
 
 import android.annotation.TargetApi;
 import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.media.MediaPlayer;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 
 /** Plays the clips, aloud. This folder is in release builds only. Its twin in src/debug only waits. Main thread only, but for at(). */
 class ClipPlayer implements ClipVoice.Player {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile Stream stream;
     private volatile MediaPlayer now;
     private volatile long begun = -1;  // Where the clip begins, until it does.
+
+    private static AudioAttributes speech() {
+        AudioAttributes.Builder a = new AudioAttributes.Builder();
+        a.setUsage(AudioAttributes.USAGE_MEDIA);
+        a.setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
+        return a.build();
+    }
 
     MediaPlayer make() { return new MediaPlayer(); }
 
@@ -54,10 +71,7 @@ class ClipPlayer implements ClipVoice.Player {
                 heard.broken();
                 return;
             }
-            AudioAttributes.Builder a = new AudioAttributes.Builder();
-            a.setUsage(AudioAttributes.USAGE_MEDIA);
-            a.setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
-            p.setAudioAttributes(a.build());
+            p.setAudioAttributes(speech());
             p.prepareAsync();
         } catch (IOException | RuntimeException e) {  // The file is gone, or the player refuses.
             close();
@@ -90,6 +104,8 @@ class ClipPlayer implements ClipVoice.Player {
 
     /** The player has locks of its own, and one that was let go throws. So this may come from another thread. */
     @Override public long at() {
+        Stream s = stream;
+        if (s != null) return s.at;
         MediaPlayer p = now;
         long b = begun;
         if (p == null) return -1;
@@ -97,7 +113,118 @@ class ClipPlayer implements ClipVoice.Player {
         try { return p.getCurrentPosition(); } catch (RuntimeException gone) { return -1; }
     }
 
+    @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard heard) {
+        close();
+        Stream s = stream = new Stream(clip, ms, of, heard);
+        s.start();
+    }
+
+    /** Plays a file while it grows. Only this thread lets go of the track, so nothing is taken away under a write. */
+    private final class Stream extends Thread {
+        private static final int STEP = 10, START_MS = 100, BUFFER_MS = 250;
+        private final ClipVoice.Early clip;
+        private final long ms, of;
+        private final ClipVoice.Heard heard;
+        private volatile boolean dead;
+        private volatile long at;
+        private AudioTrack track;  // Under the lock of this.
+
+        Stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard heard) {
+            super("read-aloud");
+            this.clip = clip;
+            this.ms = ms;
+            this.of = of;
+            this.heard = heard;
+            at = Math.max(0, of < 0 ? 0 : ms - ClipVoice.BACK);
+        }
+
+        @Override public void run() {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+            boolean well = false;
+            try { well = sound(); }
+            catch (IOException | RuntimeException e) { MainActivity.log("sound", e); }
+            finally {
+                synchronized (this) {
+                    if (track != null) track.release();
+                    track = null;
+                }
+            }
+            final boolean ok = well;
+            tell(ok ? heard::done : heard::failed);
+        }
+
+        private void tell(Runnable r) { main.post(() -> { if (stream == this && !dead) r.run(); }); }
+
+        /** True when all of it was heard. */
+        private boolean sound() throws IOException {
+            long from = at;
+            while (!dead && !clip.failed && clip.size < 0 && clip.file.length() < clip.byteAt(from + START_MS)) SystemClock.sleep(STEP);
+            if (clip.size >= 0 && from >= clip.length()) from = ClipVoice.begin(ms, of, clip.length());
+            if (dead || clip.failed) return false;
+            int frame = 2 * clip.channels, mask = clip.channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
+            int least = AudioTrack.getMinBufferSize(clip.rate, mask, AudioFormat.ENCODING_PCM_16BIT);
+            AudioFormat form = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(clip.rate).setChannelMask(mask).build();
+            AudioTrack t = new AudioTrack(speech(), form, Math.max(least, clip.rate * BUFFER_MS / 1000 * frame), AudioTrack.MODE_STREAM, AudioManager.AUDIO_SESSION_ID_GENERATE);
+            synchronized (this) {
+                track = t;
+                if (dead) return false;
+                t.play();
+            }
+            byte[] b = new byte[clip.rate / 50 * frame];
+            long begin = at = from, frames = 0;
+            int have = 0;
+            try (RandomAccessFile in = open()) {
+                in.seek(clip.byteAt(from));
+                while (!dead) {
+                    int n = in.read(b, have, b.length - have);
+                    if (n > 0) have += n;
+                    int whole = have - have % frame;
+                    if (whole > 0) {
+                        int w = t.write(b, 0, whole);
+                        if (w < 0) throw new IOException("track " + w);
+                        System.arraycopy(b, w, b, 0, have -= w);
+                        if (frames == 0 && w > 0) { final long f = from; tell(() -> heard.started(clip.length(), f)); }
+                        frames += w / frame;
+                    } else if (clip.failed) return false;
+                    else if (clip.size >= 0 && in.getFilePointer() >= clip.size) break;
+                    else SystemClock.sleep(STEP);
+                    at = begin + played(t) * 1000 / clip.rate;
+                }
+            }
+            synchronized (this) {
+                if (dead) return false;
+                t.stop();  // What was written is still heard.
+            }
+            long last = -1, still = 0;
+            for (long p; !dead && (p = played(t)) < frames && still < 1000; ) {
+                at = begin + p * 1000 / clip.rate;
+                still = p == last ? still + STEP : 0;  // Some devices never report the very end.
+                last = p;
+                SystemClock.sleep(STEP);
+            }
+            return !dead;
+        }
+
+        private long played(AudioTrack t) { return t.getPlaybackHeadPosition() & 0xffffffffL; }
+
+        /** The file gets another name at the moment it is whole. */
+        private RandomAccessFile open() throws IOException {
+            try { return new RandomAccessFile(clip.file, "r"); }
+            catch (IOException e) { SystemClock.sleep(50); return new RandomAccessFile(clip.file, "r"); }
+        }
+
+        /** Silent at once. */
+        synchronized void end() {
+            dead = true;
+            if (track == null) return;
+            try { track.pause(); track.flush(); } catch (RuntimeException ignored) { }
+        }
+    }
+
     @Override public void close() {
+        Stream s = stream;
+        stream = null;
+        if (s != null) s.end();
         MediaPlayer p = now;
         now = null;
         if (p != null) try { p.release(); } catch (RuntimeException ignored) { }

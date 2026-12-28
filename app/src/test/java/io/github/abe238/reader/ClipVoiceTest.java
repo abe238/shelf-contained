@@ -65,6 +65,7 @@ public class ClipVoiceTest {
                 if (hold) waiting = h; else main.execute(h::done);
             }
 
+            @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard h) { throw new AssertionError("Google sends whole clips"); }
             @Override public long at() { return position; }
             @Override public void close() { log.add("silent"); }
         };
@@ -360,7 +361,8 @@ public class ClipVoiceTest {
         assertEquals("twice as slow", 3700, ClipVoice.begin(2000, 3000, 6000));
         assertEquals("a player that does not know the length", 0, ClipVoice.begin(2000, 3000, -1));
         assertEquals("damaged", 0, ClipVoice.begin(5000, 3000, 3000));
-        assertEquals("no other key", 0, ClipVoice.begin(2000, 0, 3000));
+        assertEquals("another sound", 0, ClipVoice.begin(2000, -1, 3000));
+        assertEquals("stopped before the file was whole", 1700, ClipVoice.begin(2000, 0, 3000));
         assertEquals("the end is still heard", 2700, ClipVoice.begin(3000, 3000, 3000));
     }
 
@@ -389,6 +391,7 @@ public class ClipVoiceTest {
             @Override public void broken(File clip) { }
             @Override public void end() { told.add("end"); }
             @Override public boolean spare() { return false; }
+            @Override public ClipVoice.Early early(String text) { return null; }
         };
         List<Runnable> after = new ArrayList<>();
         Speaker.Events e = new Speaker.Events() {
@@ -400,6 +403,7 @@ public class ClipVoiceTest {
         };
         ClipVoice v = new ClipVoice(slow, ClipVoice.NONE, new ClipVoice.Player() {
             @Override public void play(File clip, long ms, long of, ClipVoice.Heard h) { }
+            @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard h) { }
             @Override public long at() { return -1; }
             @Override public void close() { }
         }, e, new ClipVoice.Main() {
@@ -411,5 +415,55 @@ public class ClipVoiceTest {
         assertEquals("one clock for the piece that is next", 1, after.size());
         after.get(0).run();
         assertEquals(Arrays.asList("end", "0 file"), told);
+    }
+
+    /** The first piece is heard while its file grows, and the end of the file changes nothing in that. */
+    @Test public void theFirstWordDoesNotWaitForTheLast() throws Exception {
+        ClipVoice.Early e = new ClipVoice.Early("abc", new File("x"), 1000, 1);
+        List<io.github.abe238.reader.net.Cloud.Clip> asked = new ArrayList<>();
+        ClipVoice.Source source = new ClipVoice.Source() {
+            @Override public void open(String lang, Speaker.Opened done) { done.result("", "v", 100); }
+            @Override public void clip(String text, io.github.abe238.reader.net.Cloud.Clip to) { asked.add(to); }
+            @Override public ClipVoice.Early early(String text) { return text.equals("One.") ? e : null; }
+            @Override public void broken(File clip) { }
+            @Override public void end() { }
+            @Override public boolean spare() { return false; }
+        };
+        ClipVoice.Heard[] h = new ClipVoice.Heard[1];
+        List<String> told = new ArrayList<>();
+        Speaker.Events events = new Speaker.Events() {
+            @Override public void started(String id, long ms) { told.add("start " + id + " at " + ms); }
+            @Override public void done(String id) { told.add("done " + id); }
+            @Override public void failed(String id) { }
+            @Override public void interrupted(String reason) { }
+            @Override public void fallback(String id, String code) { told.add(id + " " + code); }
+        };
+        ClipVoice v = new ClipVoice(source, ClipVoice.NONE, new ClipVoice.Player() {
+            @Override public void play(File clip, long ms, long of, ClipVoice.Heard x) { told.add("play " + clip.getName()); }
+            @Override public void stream(ClipVoice.Early clip, long ms, long of, ClipVoice.Heard x) { told.add("stream " + clip.name + " " + ms + " " + of); h[0] = x; }
+            @Override public long at() { return 400; }
+            @Override public void close() { }
+        }, events, new ClipVoice.Main() {
+            @Override public void execute(Runnable r) { r.run(); }
+            @Override public void after(long ms, Runnable r) { }
+        });
+        v.say("0", "One.", 700, "abc.0");
+        v.say("1", "Two.", 0, "");
+        h[0].started(0, 400);
+        assertEquals("the length is not known yet", "abc.0", v.at().key);
+        e.size = 44 + 2 * 5000;
+        asked.get(0).answer("", new File("abc.wav"));
+        assertEquals("0 400 abc.5000", v.at().id + " " + v.at().ms + " " + v.at().key);
+        h[0].done();
+        assertEquals(5000, v.at().ms);
+        asked.get(1).answer("", new File("def.wav"));
+        assertEquals(Arrays.asList("stream abc 700 0", "start 0 at 400", "done 0", "play def.wav"), told);
+    }
+
+    @Test public void aPlaceInAGrowingFileIsAWholeSample() {
+        ClipVoice.Early e = new ClipVoice.Early("abc", new File("x"), 22050, 2);
+        assertEquals(44, e.byteAt(0));
+        for (long ms = 0; ms < 3000; ms += 7) assertEquals(0, (e.byteAt(ms) - 44) % 4);
+        assertEquals(44 + 22050 * 4, e.byteAt(1000));
     }
 }

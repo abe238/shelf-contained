@@ -18,6 +18,8 @@ final class ClipVoice implements Speaker.Engine {
     interface Player {
         /** Begins at begin(ms, of, length), once it knows how long the clip is. */
         void play(File clip, long ms, long of, Heard heard);
+        /** The same with a file that is still being written, so the first word does not wait for the last one. */
+        void stream(Early clip, long ms, long of, Heard heard);
         /** Where it is in the clip, in milliseconds, or -1 when nothing plays. Any thread. */
         long at();
         /** Silent at once. No answer comes after it. Safe to call twice. */
@@ -34,11 +36,39 @@ final class ClipVoice implements Speaker.Engine {
         void failed();
     }
 
+    /** A sound file that grows: HEAD bytes, then samples of 16 bits. Written by the source on main, read by the player on any thread. */
+    static final class Early {
+        static final int HEAD = 44;
+        final String name;  // As that of the whole file, up to the dot.
+        final int rate, channels;
+        volatile File file;
+        volatile long size = -1;  // Of the whole file, once it is whole.
+        volatile boolean failed;
+
+        Early(String name, File file, int rate, int channels) {
+            this.name = name;
+            this.file = file;
+            this.rate = rate;
+            this.channels = channels;
+        }
+
+        /** The place of a moment in the file, always at the start of a sample. */
+        long byteAt(long ms) { return HEAD + ms * rate / 1000 * 2 * channels; }
+
+        /** The length in milliseconds, or 0 while nobody knows. */
+        long length() {
+            long s = size;
+            return s < HEAD ? 0 : (s - HEAD) * 1000 / (2L * channels * rate);
+        }
+    }
+
     /** Where the clips come from. Asked on main, answers on any thread, in order. */
     interface Source {
         void open(String lang, Speaker.Opened done);
         /** The sound of a text. The code is empty when all is well. The name of the file, up to the dot, stands for exactly this sound. */
         void clip(String text, Cloud.Clip to);
+        /** The clip of a text that was asked for and is not whole yet, or null when it cannot be read before. On main. */
+        Early early(String text);
         /** This clip cannot be played. */
         void broken(File clip);
         /** Any thread. */
@@ -76,9 +106,10 @@ final class ClipVoice implements Speaker.Engine {
         /** A reading that goes on begins this much earlier, because half a word is hard to follow. */
     static final int BACK = 300;
 
-    /** Where a clip begins that was left at ms, when it was as long as of. The same text can come out a little longer or shorter the next time, or much, when a speech app has a speed of its own. */
+    /** Where a clip begins that was left at ms, when it was as long as of (0: that was not known yet, and below 0: it was another sound). The same text can come out a little longer or shorter the next time, or much, when a speech app has a speed of its own. */
     static long begin(long ms, long of, long length) {
-        if (ms <= 0 || of <= 0 || length <= 0 || ms > of) return 0;
+        if (of == 0) of = length;
+        if (ms <= 0 || of < 0 || length <= 0 || ms > of) return 0;
         return Math.max(0, Math.round((double) ms * length / of) - BACK);
     }
 
@@ -97,13 +128,29 @@ final class ClipVoice implements Speaker.Engine {
         }
     }
 
+    private static final class Now {
+        final String id, name;
+        final long length;
+        final Early early;  // Null when the file was whole.
+        volatile boolean over;
+
+        Now(String id, String name, long length, Early early) {
+            this.id = id;
+            this.name = name;
+            this.length = Math.max(0, length);
+            this.early = early;
+        }
+
+        long length() { return early == null ? length : early.length(); }
+    }
+
     private final Source source;
     private final Sound sound;
     private final Player player;
     private final Speaker.Events events;
     private final Main main;
     private volatile boolean closed;
-    private volatile Speaker.Mark now;  // The piece that is heard, from its first sound to that of the next one. ms is its length when it is over, else -1.
+    private volatile Now now;  // The piece that is heard, from its first sound to that of the next one.
 
     // Main only from here on.
     private final ArrayDeque<Piece> queue = new ArrayDeque<>();
@@ -147,10 +194,10 @@ final class ClipVoice implements Speaker.Engine {
     }
 
     @Override public Speaker.Mark at() {
-        Speaker.Mark m = now;
-        if (m == null || m.ms >= 0) return m;
-        long ms = player.at();
-        return ms < 0 || now != m ? null : new Speaker.Mark(m.id, ms, m.key);
+        Now n = now;
+        if (n == null) return null;
+        long length = n.length(), ms = n.over ? length : player.at();
+        return ms < 0 || now != n || n.over && length == 0 ? null : new Speaker.Mark(n.id, ms, n.name + "." + length);
     }
 
     private static String key(File clip) {
@@ -173,28 +220,27 @@ final class ClipVoice implements Speaker.Engine {
         }
         final Piece p = queue.peek();
         if (playing || p == null) return;
-        if (p.code == null) {  // Its turn has come, and there is no sound yet.
+        final Early early = p.code == null ? source.early(p.text) : null;
+        if (p.code == null && early == null) {  // Its turn has come, and there is no sound yet.
             if (waiting != p && !source.spare()) {
                 waiting = p;
                 main.after(SLOW, () -> { if (!closed && p.code == null && queue.peek() == p) give(p, "file"); });
             }
             return;
         }
-        if (!p.code.isEmpty()) {
+        if (early == null && !p.code.isEmpty()) {
             give(p, p.code);
             return;
         }
         playing = true;
-        final String key = key(p.clip);
+        final String key = early == null ? key(p.clip) : early.name;
         final Heard heard = new Heard() {
             private boolean over;  // A clip has one end, whatever the player says after it.
-            private long length;
 
             @Override public void started(long ms, long from) {
                 if (closed || over) return;
-                length = ms;
                 limit(this, MARGIN + (ms > 0 ? ms - from : LONGEST));
-                now = new Speaker.Mark(p.id, -1, key + "." + Math.max(0, ms));
+                now = new Now(p.id, key, ms, early);
                 events.started(p.id, from);
             }
 
@@ -203,7 +249,7 @@ final class ClipVoice implements Speaker.Engine {
                 over = true;
                 playing = false;
                 watch++;
-                now = length > 0 ? new Speaker.Mark(p.id, length, key + "." + length) : null;
+                if (now != null) now.over = true;
                 queue.poll();
                 events.done(p.id);
                 if (!closed) next();
@@ -212,7 +258,7 @@ final class ClipVoice implements Speaker.Engine {
             @Override public void broken() {
                 if (closed || over) return;
                 over = true;
-                source.broken(p.clip);
+                if (p.clip != null) source.broken(p.clip);
                 give(p, "damaged");
             }
 
@@ -223,9 +269,9 @@ final class ClipVoice implements Speaker.Engine {
             }
         };
         limit(heard, MARGIN);
-        long of = 0;
+        long of = -1;
         if (p.key != null && p.key.startsWith(key + ".")) try { of = Long.parseLong(p.key.substring(key.length() + 1)); } catch (NumberFormatException damaged) { }
-        try { player.play(p.clip, p.ms, of, heard); } catch (RuntimeException e) { heard.failed(); }
+        try { if (early == null) player.play(p.clip, p.ms, of, heard); else player.stream(early, p.ms, of, heard); } catch (RuntimeException e) { heard.failed(); }
     }
 
     /** A player that says nothing more would leave the reading silent for good. After this time the voice of the device goes on. */
