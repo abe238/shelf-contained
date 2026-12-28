@@ -1,33 +1,35 @@
 package io.github.abe238.reader;
 
+import android.annotation.TargetApi;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
+import android.os.Build;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 
-/** Plays the clips of the Google voice, aloud. This folder is in release builds only. Its twin in src/debug only waits. Main thread only. */
-class ClipPlayer implements CloudVoice.Player {
-    private MediaPlayer now;
+/** Plays the clips, aloud. This folder is in release builds only. Its twin in src/debug only waits. Main thread only, but for at(). */
+class ClipPlayer implements ClipVoice.Player {
+    private volatile MediaPlayer now;
+    private volatile long begun = -1;  // Where the clip begins, until it does.
 
     MediaPlayer make() { return new MediaPlayer(); }
 
-    @Override public void play(File clip, CloudVoice.Heard heard) {
+    @Override public void play(File clip, long from, ClipVoice.Heard heard) {
         close();
+        begun = from;
         final MediaPlayer p = now = make();
         p.setOnPreparedListener(x -> {
             if (now != p) return;
-            int ms;
             try {
-                p.start();
-                ms = p.getDuration();
+                if (from <= 0 || from >= p.getDuration()) { start(p, 0, heard); return; }
+                p.setOnSeekCompleteListener(y -> { if (now == p && begun >= 0) start(p, from, heard); });  // It moves while others work, and must not sound before it is there.
+                seek(p, (int) from);
             } catch (RuntimeException e) {  // Nobody else would hear of it here.
                 close();
                 heard.failed();
-                return;
             }
-            heard.started(ms);
         });
         p.setOnCompletionListener(x -> {
             if (now != p) return;
@@ -59,6 +61,37 @@ class ClipPlayer implements CloudVoice.Player {
             close();
             heard.failed();
         }
+    }
+
+    private void start(MediaPlayer p, long from, ClipVoice.Heard heard) {
+        int ms;
+        try {
+            p.start();
+            ms = p.getDuration();
+        } catch (RuntimeException e) {
+            close();
+            heard.failed();
+            return;
+        }
+        begun = -1;
+        heard.started(ms, from);
+    }
+
+    /** Before Android 8 it goes to the nearest place it knows, which in these files is a few hundredths of a second away at most. */
+    private static void seek(MediaPlayer p, int ms) {
+        if (Build.VERSION.SDK_INT >= 26) Oreo.seek(p, ms); else p.seekTo(ms);
+    }
+
+    @TargetApi(26) private static final class Oreo {
+        static void seek(MediaPlayer p, int ms) { p.seekTo(ms, MediaPlayer.SEEK_CLOSEST); }
+    }
+
+    @Override public long at() {
+        MediaPlayer p = now;
+        long b = begun;
+        if (p == null) return -1;
+        if (b >= 0) return b;
+        try { return p.getCurrentPosition(); } catch (RuntimeException gone) { return -1; }
     }
 
     @Override public void close() {

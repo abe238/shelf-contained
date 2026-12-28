@@ -56,13 +56,16 @@ final class Bridge {
 
     // ---- read aloud. Answers come through onSpeech(event). Nothing starts before speakStart. The voice is the device's own, or the Google voice when the person turned that on.
 
-    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries, or 0 when no book is open or the app is not on the screen. With device, only the device's own voice will do. */
-    @JavascriptInterface public int speakStart(String lang, boolean device) { return app.speakStart(lang, device); }
+    /** Starts the speech engine for a book language, such as en or pt-BR. Returns the number of the session, which every answer carries, or 0 when no book is open or the app is not on the screen. how: 0 the best voice there is, 1 only the device's own, 2 that one as Android speaks it, without sound files. */
+    @JavascriptInterface public int speakStart(String lang, int how) { return app.speakStart(lang, how); }
 
-    /** Queues a piece, after the answer {ready, max}. Pieces are at most max letters. */
-    @JavascriptInterface public void speakSay(int session, String id, String text) { app.speaker.say(session, id, text); }
+    /** Queues a piece, after the answer {ready, max}. Pieces are at most max letters. It begins ms into its sound when key still names that sound, and else at its first letter. */
+    @JavascriptInterface public void speakSay(int session, String id, String text, double ms, String key) { app.speaker.say(session, id, text, (long) ms, key); }
 
-    @JavascriptInterface public void speakStop() { app.speaker.stop("pause"); }
+    /** Gives back the last moment, as speakAt does. */
+    @JavascriptInterface public String speakStop() { return app.speaker.stop("pause"); }
+    /** The moment that is heard now: {id, ms, key}, or an empty text when nothing is read or nobody knows. */
+    @JavascriptInterface public String speakAt() { return app.speaker.at(); }
 
     /** Opens the voice settings of the device. False when there are none. */
     @JavascriptInterface public boolean chooseVoice() { return app.chooseVoice(); }

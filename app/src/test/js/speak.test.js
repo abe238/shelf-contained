@@ -50,18 +50,18 @@ const PAGE = 40, CHAPTERS = [
   '   ',
   'Third chapter, reached after a part with no words. It also has two sentences. And a third one follows, to be sure that it is long enough for a second page.'];
 function world(opts = {}) {
-  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false, timers: [], clock: 1000, last: null };
+  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false, timers: [], clock: 1000, last: null, mark: null, from: [], at: null };
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
     wait: (ms, f) => { const x = { ms, f }; w.timers.push(x); return () => { w.timers = w.timers.filter(y => y !== x); }; }, time: () => w.clock,
-    native: { start: (l, device) => { w.starts.push(l); w.devices.push(!!device); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
+    native: { start: (l, how) => { w.starts.push(l); w.devices.push(!!how); w.how = how; return w.refuse ? 0 : ++w.session; }, say: (n, id, t, ms, key) => { w.said.push({ n, id, t }); w.from.push([ms, key]); }, stop: () => { w.stops++; return w.at; }, at: () => w.at },
     page: {
-      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, said: w.last && w.last[0] === w.chap ? w.last[1] : -1, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
+      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, said: w.last && w.last[0] === w.chap ? w.last[1] : -1, mark: w.mark, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
       where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o), edge: () => (w.page + 1) * PAGE,
       turn: p => { w.turned.push(p); w.page = Math.min(opts.most || 99, p); },
       peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
       open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
-      stopped: () => { w.ended = (w.ended || 0) + 1; }, spoke: a => { w.last = [w.chap, a]; }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
+      stopped: () => { w.ended = (w.ended || 0) + 1; }, spoke: a => { w.last = [w.chap, a]; w.mark = null; }, moment: (ms, key) => { w.mark = Object.assign(w.mark || {}, { ms, key }); }, turned: e => { w.mark = Object.assign(w.mark || {}, { e }); }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
       hide: () => { w.hid++; }
     },
     read: x => of(x.root), lang: () => w.lang,
@@ -75,6 +75,26 @@ function world(opts = {}) {
 }
 const fire = w => { const x = w.timers.shift(); w.clock += x.ms; x.f(); };
 const ids = w => w.said.map(x => x.id);
+
+(async () => { // The moment in the sound of a sentence.
+  const K = 'a'.repeat(32), J = 'b'.repeat(32);
+  let w = world(); w.ready(); eq(w.from[0], [0, ''], 'the first time from the first letter'); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ start: '1:1', ms: 0 });
+  w.at = { id: '1:1', ms: 2345, key: K }; w.c.toggle(); eq([w.last, w.mark], [[0, 15], { ms: 2345, key: K }], 'Stop keeps where the sound was');
+  w.ready(); eq([w.said[w.said.length - 2].t, w.from[w.from.length - 2], w.from[w.from.length - 1]], ['It has some sentences in it, and each one is short enough.', [2345, K], [0, '']], 'and Play goes on there, with the next piece from its start');
+  w.at = null; w.ev({ start: '1:0', ms: 2045 }); eq(w.mark, { ms: 2045, key: K }, 'known again at once'); w.ev({ stopped: 'focus', id: '1:0', ms: 3000, key: K }); eq(w.mark, { ms: 3000, key: K }, 'another app takes the sound');
+  w.ready(); w.ev({ start: '1:0', ms: 0 }); eq(w.mark, null, 'another voice has another sound: it began at the first letter'); w.c.at(); eq(w.mark, null, 'and nobody knows where it is');
+  w.at = { id: '1:0', ms: 700, key: J }; eq(w.c.at(), true); eq(w.mark, { ms: 700, key: J }, 'asked while it reads');
+  w.at = { id: '1:1', ms: 50, key: K }; w.c.at(); eq([w.last[1], w.mark], [74, { ms: 50, key: K }], 'the news of the next piece can be on the way still'); w.at = { id: '9:0', ms: 5, key: K }; w.c.at(); eq(w.mark.ms, 50, 'a piece of another chapter says nothing');
+  w.at = null; w.c.toggle(); eq(w.c.at(), false, 'nothing is read');
+  // The page was turned in the middle of the sentence. It goes on there, and the clock for the next turn counts from the start of the sentence.
+  w = world({ texts: ['A long sentence that goes on and on over the end of the page and then over the end of the next page too, and on.'] }); w.ready(); w.ev({ start: '1:0', ms: 0 }); eq(w.timers[0].ms, 40 * 65); w.clock += w.timers[0].ms; w.timers[0].f(); eq([w.page, w.mark.e], [1, 40], 'the turn is kept');
+  w.at = { id: '1:0', ms: 3000, key: K }; w.c.toggle(); eq(w.mark, { ms: 3000, key: K, e: 40 }); w.ready(); w.turned = []; w.ev({ start: '1:0', ms: 2700 }); eq([w.page, w.turned, w.last[1], w.mark.e], [1, [], 0, 40], 'the page stays'); eq(w.timers[w.timers.length - 1].ms, 80 * 65 - 2700, 'the next turn comes as much earlier');
+  w.at = null; w.c.toggle(); w.ready(); w.ev({ start: '1:0', ms: 0 }); eq([w.page, w.mark], [0, null], 'from the first letter it is on the page of the first letter');
+  // A sound file that cannot be made: Android speaks from there, and nobody is told.
+  w = world(); w.ready(); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ fallback: 'file', id: '1:1' }); eq([w.how, w.messages, w.playing], [2, [], true]); w.ev({ ready: true, max: 4000, voice: 'x' }); eq([w.said[w.said.length - 2].t.slice(0, 11), w.from[w.from.length - 2]], ['It has some', [0, '']]); w.ev({ start: '2:0', ms: 0 }); eq(w.whys.pop(), '');
+  // The Google voice that fails gives the rest to the voice of the device, as files.
+  w = world(); w.c.toggle(); w.ev({ ready: true, max: 1200, voice: 'en-US-Wavenet-A' }); w.ev({ start: '1:0', ms: 0 }); w.ev({ fallback: 'no_answer', id: '1:1' }); eq([w.how, w.messages.length], [1, 1]); w = world(); w.c.toggle(); w.ev({ fallback: 'offline', id: '' }); eq([w.how, w.messages.length], [1, 1]);
+})().catch(e => { console.error(e); process.exit(1); });
 (async () => {
   // Play: the first pieces are handed over at once, and no more than two wait behind the one that is spoken.
   let w = world(); w.ready();
@@ -225,7 +245,7 @@ const ids = w => w.said.map(x => x.id);
   eq(plays('main'), [], 'no playing code in main, which every build has'); eq(plays('debug'), [], 'none in the debug build'); eq(plays('release').sort(), ['ClipPlayer.java', 'DeviceVoice.java'], 'and two classes in the release');
   const PDF = ['PdfFiles.java', 'PdfHooks.java', 'PdfTest.java']; // The test screen for PDFs is only in the debug build.
   eq(names('debug').filter(f => !PDF.includes(f)), names('release'), 'each other class of one build has its twin in the other'); assert(walk(path.join(root, 'main', 'java')).length > 20, 'the folders are where this test looks');
-  const quiet = fs.readFileSync(walk(path.join(root, 'debug', 'java')).find(f => /DeviceVoice/.test(f)), 'utf8'); assert(/synthesizeToFile\(/.test(code(quiet)), 'the debug one writes files');
+  assert(/synthesizeToFile\(/.test(code(fs.readFileSync(walk(path.join(root, 'main', 'java')).find(f => /DeviceClips/.test(f)), 'utf8'))), 'the voice of the device is written into files, in every build');
   const wire = set => fs.readFileSync(walk(path.join(root, set, 'java')).find(f => /Wire/.test(f)), 'utf8'); assert(/https:\/\/localhost:8443/.test(wire('debug')) && !/localhost|dial|fake/.test(wire('release')), 'a debug build cannot reach Google, and a release knows nothing of the server for tests');
   const assets = fs.readdirSync(path.join(main, 'assets')).filter(f => /\.(js|html)$/.test(f)).map(f => fs.readFileSync(path.join(main, 'assets', f), 'utf8'));
   assert(assets.every(t => !/speechSynthesis|SpeechSynthesisUtterance|new Audio\(|<audio|AudioContext/.test(t)), 'the page has no sound of its own');

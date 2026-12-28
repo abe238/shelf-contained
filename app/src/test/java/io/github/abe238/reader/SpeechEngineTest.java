@@ -33,7 +33,7 @@ public class SpeechEngineTest {
     private int atStart = -1, asked;
 
     private final Speaker.Events events = new Speaker.Events() {
-        @Override public void started(String id) { heard.add("start " + id); }
+        @Override public void started(String id, long ms) { heard.add("start " + id); }
         @Override public void done(String id) { heard.add("done " + id); }
         @Override public void failed(String id) { heard.add("err " + id); }
         @Override public void interrupted(String reason) { heard.add(reason); }
@@ -86,7 +86,7 @@ public class SpeechEngineTest {
         Engine e = new Engine();
         e.tts = new TextToSpeech(null, null);
         e.meanwhile = e::close;
-        e.say("1:0", "Not a word.");
+        e.say("1:0", "Not a word.", 0, "");
         assertTrue("and is no fault", heard.isEmpty());
     }
 

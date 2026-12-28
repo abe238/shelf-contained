@@ -3,15 +3,18 @@ package io.github.abe238.reader;
 import android.media.MediaMetadataRetriever;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileInputStream;
 
-/** Plays nothing. Reads how long a clip is and reports its end after a tenth of that time. This folder is in debug builds only, and its twin in src/release plays. Main thread only. */
-final class ClipPlayer implements CloudVoice.Player {
+/** Plays nothing. Reads how long a clip is and reports its end after a tenth of that time, so its clock runs ten times as fast. This folder is in debug builds only, and its twin in src/release plays. Main thread only, but for at(). */
+final class ClipPlayer implements ClipVoice.Player {
     private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile long from = -1, since, length;
 
-    @Override public void play(File clip, CloudVoice.Heard heard) {
+    @Override public void play(File clip, long at, ClipVoice.Heard heard) {
         long ms;
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try (FileInputStream in = new FileInputStream(clip)) {
@@ -23,9 +26,19 @@ final class ClipPlayer implements CloudVoice.Player {
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
-        heard.started(ms);
-        main.postDelayed(heard::done, ms / 10);
+        long begin = at < ms ? at : 0;
+        length = ms;
+        since = SystemClock.elapsedRealtime();
+        from = begin;
+        Log.i("Reader", "silent clip " + clip.getName() + " from " + begin + " of " + ms + " ms");  // Never the text.
+        heard.started(ms, begin);
+        main.postDelayed(() -> { from = -1; heard.done(); }, (ms - begin) / 10);
     }
 
-    @Override public void close() { main.removeCallbacksAndMessages(null); }
+    @Override public long at() {
+        long f = from;
+        return f < 0 ? -1 : Math.min(length, f + (SystemClock.elapsedRealtime() - since) * 10);
+    }
+
+    @Override public void close() { from = -1; main.removeCallbacksAndMessages(null); }
 }

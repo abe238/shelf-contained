@@ -1,0 +1,162 @@
+package io.github.abe238.reader;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+
+import io.github.abe238.reader.net.Cloud;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The voice of the device as sound files, for ClipVoice. Android writes each piece into the cache folder of the app, where no other app can read.
+ * Only the last few files stay, also after the end: the sentence that was stopped is there again at once when the reading goes on soon.
+ * It makes no sound, and it is the same in every build.
+ */
+final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
+    static final int KEEP = 4;  // The one that is heard, two that wait, and the one before.
+    private static final int HEAD = 44;  // Of a sound file without sound.
+
+    private static final class Job {
+        final File part, file;
+        final Cloud.Clip to;
+
+        Job(File part, File file, Cloud.Clip to) {
+            this.part = part;
+            this.file = file;
+            this.to = to;
+        }
+    }
+
+    // Main thread only.
+    private final File dir;
+    private final Map<String, Job> jobs = new LinkedHashMap<>();  // In the order they were asked for.
+    private final ArrayDeque<File> kept = new ArrayDeque<>();
+    private String manner;
+    private int count;
+
+    DeviceClips(Context context, Speaker.Events events) {
+        super(context, events);
+        dir = new File(this.context.getCacheDir(), "read-aloud");
+    }
+
+    @Override public void open(String lang, Speaker.Opened done) {
+        super.open(lang, (code, voice, limit) -> {
+            if (code.isEmpty()) { manner = manner(); sweep(); }
+            done.result(code, voice, limit);
+        });
+    }
+
+    /** What an earlier reading left: whole files are of use, the others are not. */
+    private void sweep() {
+        File[] old = dir.listFiles();
+        if (old == null) return;
+        final Map<File, Long> made = new HashMap<>();
+        for (File f : old) made.put(f, f.lastModified());
+        Arrays.sort(old, (a, b) -> made.get(a).compareTo(made.get(b)));
+        for (File f : old) if (f.getName().endsWith(".wav")) keep(f); else delete(f);
+    }
+
+    private void keep(File f) {
+        kept.remove(f);
+        kept.add(f);
+        while (kept.size() > KEEP) delete(kept.poll());
+    }
+
+    private static void delete(File f) { f.delete(); }  // One that stays is swept away the next time.
+
+    /** Everything but the text that changes the sound: the speech app and its version, the voice, and the speed and the pitch of the settings. */
+    String manner() {
+        String engine = tts.getDefaultEngine(), version = "";
+        try {
+            PackageInfo p = context.getPackageManager().getPackageInfo(engine, 0);
+            version = p.versionName + " " + p.lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException | RuntimeException unknown) { }
+        return engine + "\n" + version + "\n" + voice + "\n" + setting(Settings.Secure.TTS_DEFAULT_RATE) + "\n" + setting(Settings.Secure.TTS_DEFAULT_PITCH);
+    }
+
+    private int setting(String name) { return Settings.Secure.getInt(context.getContentResolver(), name, 100); }
+
+    static String key(String manner, String text) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest((manner + "\n" + text).getBytes(StandardCharsets.UTF_8));
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < 16; i++) s.append(String.format(Locale.ROOT, "%02x", d[i]));
+            return s.toString();
+        } catch (GeneralSecurityException never) { throw new IllegalStateException(never); }
+    }
+
+    @Override public void clip(String text, Cloud.Clip to) {
+        onMain(() -> {
+            if (closed) return;
+            if (manner == null) manner = manner();
+            File f = new File(dir, key(manner, text) + ".wav");
+            if (f.isFile()) {
+                keep(f);
+                to.answer("", f);
+                return;
+            }
+            String id = "clip" + (++count);
+            jobs.put(id, new Job(new File(dir, id + "-" + System.nanoTime() + ".part"), f, to));
+            say(id, text, 0, "");
+        });
+    }
+
+    @Override int utter(String id, String text) {
+        Job j = jobs.get(id);
+        if (j == null || !dir.isDirectory() && !dir.mkdirs()) return TextToSpeech.ERROR;
+        return tts.synthesizeToFile(text, new Bundle(), j.part, id);
+    }
+
+    @Override void began(String id) { }  // Only the writing began.
+
+    @Override void finished(String id) {
+        onMain(() -> {
+            Job j = jobs.remove(id);
+            if (closed || j == null) return;
+            if (j.part.length() <= HEAD) {
+                boolean silent = j.part.length() == HEAD;
+                delete(j.part);
+                j.to.answer(silent ? "" : "file", null);
+            } else if (j.part.renameTo(j.file)) {
+                keep(j.file);
+                j.to.answer("", j.file);
+            } else j.to.answer("file", null);
+        });
+    }
+
+    /** When nothing is out any more, the engine has died with all that waited, or this was the last. */
+    @Override void lost(String id) {
+        onMain(() -> {
+            if (closed) return;
+            for (String one : watch.waiting() ? Arrays.asList(id) : new ArrayList<>(jobs.keySet())) {
+                Job j = jobs.remove(one);
+                if (j == null) continue;
+                delete(j.part);
+                j.to.answer("file", null);
+            }
+        });
+    }
+
+    @Override public void broken(File clip) { delete(clip); }
+    @Override public void end() { close(); }
+    @Override public boolean spare() { return false; }
+
+    @Override void clean() {
+        for (Job j : jobs.values()) delete(j.part);
+        jobs.clear();
+    }
+}

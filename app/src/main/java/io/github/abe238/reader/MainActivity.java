@@ -171,7 +171,9 @@ public final class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(this), "Native");
         google = new GoogleWindows(this, cloud);
         // Debug builds have a DeviceVoice and a ClipPlayer of their own, without sound.
-        speaker = new Speaker((e, device) -> device || !cloud.on() ? new DeviceVoice(this, e) : new CloudVoice(cloud, bookId, new SoundGuard(this, e), new ClipPlayer(), e, MAIN),
+        speaker = new Speaker((e, how) -> how == Speaker.PLAIN ? new DeviceVoice(this, e)
+                : how == Speaker.DEVICE || !cloud.on() ? new ClipVoice(new DeviceClips(this, e), ClipVoice.NONE, new ClipPlayer(), e, MAIN)
+                : new ClipVoice(new CloudClips(cloud, bookId), new SoundGuard(this, e), new ClipPlayer(), e, MAIN),
             json -> { main.post(() -> tell("onSpeech", json)); volume(); });  // Always behind the ones before it. What comes on the main thread would pass those of the speech thread.
         // A light amber layer over the page is far cheaper for a weak graphics chip than a CSS blend.
         warmth = new View(this);
@@ -662,13 +664,13 @@ public final class MainActivity extends Activity {
     // ---- read aloud
 
     private static final Handler main = new Handler(Looper.getMainLooper());
-    private static final CloudVoice.Main MAIN = new CloudVoice.Main() {
+    private static final ClipVoice.Main MAIN = new ClipVoice.Main() {
         @Override public void execute(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else main.post(r); }
         @Override public void after(long ms, Runnable r) { main.postDelayed(r, ms); }
     };
 
-    int speakStart(String lang, boolean device) {
-        int s = speaker.start(lang, device);
+    int speakStart(String lang, int how) {
+        int s = speaker.start(lang, how);
         volume();
         return s;
     }

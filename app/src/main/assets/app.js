@@ -314,8 +314,8 @@
   function openBook(b) {
     closeCard();
     if (b.kind === 'pdf' ? !window.Pdf : early()) { soon = { id: b.id, shelf: shelf, looking: looking }; $('note').textContent = 'Opening\u2026'; return; }
-    soon = null;
-    if (b.kind === 'pdf') { leave(true); // Nothing can be read aloud from it. pdf.js calls pdfPages or pdfFailed when the answer is there.
+    soon = null; leave(true); // While here is still the book that was open, if any.
+    if (b.kind === 'pdf') { // Nothing can be read aloud from it. pdf.js calls pdfPages or pdfFailed when the answer is there.
       if (Pdf.open(b.id)) { enter(b, { spine: [], toc: [] }); pdf = busy = true; } else card({ text: 'That book could not be opened.' });
       return;
     }
@@ -622,10 +622,17 @@
     clearTimeout(saveTimer); if (!book || chap < 0) return;
     var ok = !busy && !unheard; if (ok && !pdf) settle(); if (ok || saidTimer) keep();
   };
-  function keep() { clearTimeout(saidTimer); saidTimer = 0; if (book && places[book.id] === here) put('places', places); }
-  // The start of the sentence that was read aloud last, kept with the place, so Play goes on there on another day too. It is stored at most every five seconds, and at every save.
+  function keep() {
+    clearTimeout(saidTimer); saidTimer = 0; if (!book) return;
+    if (Shelf.read.at && Shelf.read.at()) saidTimer = setTimeout(keep, 5000); // While it reads, so a crash costs five seconds at most.
+    if (places[book.id] === here) put('places', places);
+  }
+  // The start of the sentence that was read aloud last (a), kept with the place, so Play goes on there on another day too. It is stored at most every five seconds, and at every save.
+  // ms is how far its sound had come, v names that sound, and e is where the page had been turned to in the middle of it.
   var saidTimer = 0;
   function spoke(a) { here.said = { s: chap, a: a }; if (!saidTimer) saidTimer = setTimeout(keep, 5000); }
+  function moment(ms, v) { if (saidAt() >= 0) { here.said.ms = Math.round(ms); here.said.v = v; } }
+  function turnedTo(e) { if (saidAt() >= 0) here.said.e = e; }
   function saidAt() { return here.said && here.said.s === chap ? here.said.a : -1; }
   function toSaid() {
     if (saidAt() >= bareLength($('c').textContent)) here.said = undefined; // From a damaged backup. It would open the last page and finish the book.
@@ -639,7 +646,7 @@
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   // The person goes somewhere, or marks something here (stay). Called before anything moves or loads, so reading aloud ends at once. A chapter that nobody heard stays unheard, so the save of a closing book does not keep it.
   // Whoever goes somewhere means that place, so the sentence that was spoken last is forgotten. It stays when the book opens or closes.
-  function leave(stay) { if (!stay && here) here.said = undefined; if (window.Shelf && Shelf.read.left) Shelf.read.left(); }
+  function leave(stay) { if (window.Shelf && Shelf.read.left) Shelf.read.left(); if (!stay && here) here.said = undefined; }
   function turn(d) {
     if (pdf) return Pdf.turn(d);
     var i = chap + d, inside = page + d >= 0 && page + d < pages; leave(busy || !inside && !meta.spine[i]); if (busy) return; // Nothing moves while a chapter loads, or at the two ends of the book, so nothing is forgotten.
@@ -882,20 +889,20 @@
 
   // What speak.js reads aloud with. Positions are character positions of the chapter text, the same as in places[].
   window.Shelf.read = {
-    now: function () { var l = (meta && meta.lang || '').trim().replace(/_/g, '-'); return book && !pdf && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), said: saidAt(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l) ? l : '', root: $('c'), bad: broken } : null; },
+    now: function () { var l = (meta && meta.lang || '').trim().replace(/_/g, '-'); return book && !pdf && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), said: saidAt(), mark: saidAt() >= 0 && here.said.v ? { ms: here.said.ms, key: here.said.v, e: here.said.e } : null, lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l) ? l : '', root: $('c'), bad: broken } : null; },
     where: function () { return book && !pdf && !busy && chap >= 0 ? { chap: chap, page: page } : null; },
     pageOf: function (o) { return Math.max(0, Math.min(pages - 1, find({ offset: o }))); },
     turn: function (p) { if (p !== page) step(p); },
     edge: function () { return page + 1 < pages ? locate(page + 1) : -1; }, // Where the next page starts.
     peek: function (i) { return prepare(i).then(function (r) { if (Math.abs(i - chap) > 1) delete cache[i]; return { root: r.frag, bad: !!r.bad }; }); }, // A chapter without showing it.
     open: function (i) { return show(i, { offset: 0 }, true); },
-    spoke: spoke, // A sentence starts, at this position.
+    spoke: spoke, moment: moment, turned: turnedTo, // A sentence starts, at this position. This is where its sound is. The page turns in the middle of it.
     began: function () { if (unheard || unread) { unheard = unread = false; save(); } },
     stopped: function () { if (busy) given = true; else if (unheard) { unheard = false; unread = true; } save(); },
     keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
-    left: null, laid: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
+    left: null, laid: null, at: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
   };
 
   // For tests.

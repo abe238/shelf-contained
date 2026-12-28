@@ -104,7 +104,7 @@ public final class FakeGoogle implements Closeable {
         return all;
     }
 
-    // For the tests of CloudVoice, which live in another package.
+    // For the tests of ClipVoice, which live in another package.
 
     public Cloud cloud() { return cloud; }
 

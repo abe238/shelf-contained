@@ -20,7 +20,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /** The order of what is heard and reported, against a server of our own and a player that makes no sound. */
-public class CloudVoiceTest {
+public class ClipVoiceTest {
     private static final String BOOK = "0123456789abcdef";
     private static final List<String> TEXT = Arrays.asList("One.", "Two.", "Three.", "Four.", "Five.");
 
@@ -32,8 +32,9 @@ public class CloudVoiceTest {
     private volatile boolean twice, throwing;  // A player that reports an end again, or throws.
     private volatile boolean dead;  // The player begins and says nothing more.
     private final List<String> log = new CopyOnWriteArrayList<>(), spoken = new CopyOnWriteArrayList<>();
-    private volatile CloudVoice.Heard waiting;
+    private volatile ClipVoice.Heard waiting;
     private volatile boolean hold, refuse;
+    private volatile long position = 1234;
     private volatile String bad = "";
     private volatile int open;  // Player and sound that were not let go.
 
@@ -47,9 +48,9 @@ public class CloudVoiceTest {
         google.close();
     }
 
-    private CloudVoice voice() {
-        CloudVoice.Player player = new CloudVoice.Player() {
-            @Override public void play(File clip, CloudVoice.Heard h) {
+    private ClipVoice voice() {
+        ClipVoice.Player player = new ClipVoice.Player() {
+            @Override public void play(File clip, long from, ClipVoice.Heard h) {
                 String text = FakeGoogle.read(clip);
                 if (text.equals(bad)) {
                     h.broken();
@@ -57,15 +58,16 @@ public class CloudVoiceTest {
                 }
                 if (throwing) throw new IllegalStateException("player");
                 spoken.add(text);
-                h.started(3000);
-                if (twice) { h.done(); h.done(); h.broken(); h.started(1); return; }
+                h.started(3000, from);
+                if (twice) { h.done(); h.done(); h.broken(); h.started(1, 0); return; }
                 if (dead) return;
                 if (hold) waiting = h; else main.execute(h::done);
             }
 
+            @Override public long at() { return position; }
             @Override public void close() { log.add("silent"); }
         };
-        CloudVoice.Sound sound = new CloudVoice.Sound() {
+        ClipVoice.Sound sound = new ClipVoice.Sound() {
             private boolean held;
 
             @Override public void watch() { held = true; open++; opening.run(); }
@@ -75,7 +77,7 @@ public class CloudVoiceTest {
             @Override public void close() { if (held) open--; held = false; }
         };
         Speaker.Events events = new Speaker.Events() {
-            @Override public void started(String id) { log.add("start " + id); }
+            @Override public void started(String id, long ms) { log.add("start " + id + (ms > 0 ? " at " + ms : "")); }
 
             @Override public void done(String id) { log.add("done " + id); }
 
@@ -85,15 +87,15 @@ public class CloudVoiceTest {
 
             @Override public void fallback(String id, String code) { log.add("fallback " + id + " " + code); }
         };
-        return new CloudVoice(google.cloud(), BOOK, sound, player, events, new CloudVoice.Main() {
+        return new ClipVoice(new CloudClips(google.cloud(), BOOK), sound, player, events, new ClipVoice.Main() {
             @Override public void execute(Runnable r) { main.execute(r); }
 
             @Override public void after(long ms, Runnable r) { times.add(ms); limits.add(r); }
         });
     }
 
-    private CloudVoice ready(String expected) throws Exception {
-        CloudVoice v = voice();
+    private ClipVoice ready(String expected) throws Exception {
+        ClipVoice v = voice();
         v.open("en", (code, name, max) -> log.add("open " + code + name + " " + max));
         until(expected);
         return v;
@@ -111,10 +113,10 @@ public class CloudVoiceTest {
         for (int i = 0; i < 3; i++) main.submit(() -> { }).get(5, TimeUnit.SECONDS);
     }
 
-    private static void sayAll(CloudVoice v) { for (int i = 0; i < TEXT.size(); i++) v.say("" + i, TEXT.get(i)); }
+    private static void sayAll(ClipVoice v) { for (int i = 0; i < TEXT.size(); i++) v.say("" + i, TEXT.get(i), 0, ""); }
 
     @Test public void readsInOrder() throws Exception {
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         sayAll(v);
         until("done 4");
         List<String> want = new ArrayList<>();
@@ -137,11 +139,11 @@ public class CloudVoiceTest {
             spoken.clear();
             bad = "";
             if (how.equals("server")) google.fail(TEXT.get(k), 403, "PERMISSION_DENIED", "BILLING_DISABLED"); else bad = TEXT.get(k);
-            CloudVoice v = ready("open en-US-Wavenet-A 1200");
+            ClipVoice v = ready("open en-US-Wavenet-A 1200");
             log.clear();
             sayAll(v);
             until("fallback " + k + (how.equals("server") ? " billing" : " damaged"));
-            v.say("late", "Late.");
+            v.say("late", "Late.", 0, "");
             settle();
             List<String> want = new ArrayList<>();
             for (int i = 0; i < k; i++) want.addAll(Arrays.asList("start " + i, "done " + i));
@@ -158,7 +160,7 @@ public class CloudVoiceTest {
     @Test public void aFailureWaitsForWhatIsBeingSpoken() throws Exception {
         hold = true;
         google.fail("Two.", 500, "INTERNAL", "");
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         sayAll(v);
         until("start 0");
         for (long end = System.nanoTime() + 5000000000L; google.said().size() < 2 && System.nanoTime() < end;) Thread.sleep(2);
@@ -172,7 +174,7 @@ public class CloudVoiceTest {
 
     @Test public void neverAsksForMoreThanTwoAhead() throws Exception {
         hold = true;
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         sayAll(v);
         until("start 0");
         for (long end = System.nanoTime() + 5000000000L; google.said().size() < 3 && System.nanoTime() < end;) Thread.sleep(2);
@@ -185,7 +187,7 @@ public class CloudVoiceTest {
 
     @Test public void afterCloseNothingIsReported() throws Exception {
         hold = true;
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         sayAll(v);
         until("start 0");
         v.close();
@@ -193,12 +195,12 @@ public class CloudVoiceTest {
         settle();
         int n = log.size();
         main.execute(() -> waiting.done());
-        v.say("x", "More.");
+        v.say("x", "More.", 0, "");
         settle();
         assertEquals(n, log.size());
         assertEquals(1, spoken.size());
         assertEquals(0, open);
-        CloudVoice never = voice();
+        ClipVoice never = voice();
         never.close();
         never.open("en", (code, name, max) -> log.add("opened"));
         settle();
@@ -221,11 +223,11 @@ public class CloudVoiceTest {
 
     @Test public void offlineWhileReadingFallsBackAtTheNextPiece() throws Exception {
         hold = true;
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
-        v.say("0", "One.");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        v.say("0", "One.", 0, "");
         until("start 0");
         google.offline();
-        v.say("1", "Two.");
+        v.say("1", "Two.", 0, "");
         settle();
         main.execute(() -> waiting.done());
         until("fallback 1 offline");
@@ -234,11 +236,11 @@ public class CloudVoiceTest {
 
     /** A player that dies without a word: the voice of the device goes on after the length of the clip and ten seconds. The clip stays. Limits of clips that ended do nothing. */
     @Test public void aPlayerThatSaysNothingMore() throws Exception {
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
-        v.say("0", "One.");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        v.say("0", "One.", 0, "");
         until("done 0");
         dead = true;
-        v.say("1", "Two.");
+        v.say("1", "Two.", 0, "");
         until("start 1");
         settle();
         assertEquals(Arrays.asList(10000L, 13000L, 10000L, 13000L), times);
@@ -251,7 +253,7 @@ public class CloudVoiceTest {
         assertEquals(0, open);
         dead = false;
         log.clear();
-        ready("open en-US-Wavenet-A 1200").say("0", "Two.");
+        ready("open en-US-Wavenet-A 1200").say("0", "Two.", 0, "");
         until("done 0");
         assertEquals(Arrays.asList("One.", "Two."), google.said());
     }
@@ -260,7 +262,7 @@ public class CloudVoiceTest {
     @Test public void closeDoesNotWaitForTheMainThread() throws Exception {
         CountDownLatch busy = new CountDownLatch(1), go = new CountDownLatch(1);
         google.hold("One.", go);
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         sayAll(v);
         for (long end = System.nanoTime() + 5000000000L; google.said().isEmpty() && System.nanoTime() < end;) Thread.sleep(2);
         settle();
@@ -276,7 +278,7 @@ public class CloudVoiceTest {
 
     /** Stop just while the reading begins. */
     @Test public void closeDuringOpenAsksForNothing() throws Exception {
-        CloudVoice[] v = new CloudVoice[1];
+        ClipVoice[] v = new ClipVoice[1];
         opening = () -> {
             main.execute(() -> { try { Thread.sleep(300); } catch (InterruptedException e) { } });
             v[0].close();
@@ -293,8 +295,8 @@ public class CloudVoiceTest {
 
     @Test public void everyClipHasOneEnd() throws Exception {
         twice = true;
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
-        for (int i = 0; i < 3; i++) v.say("" + i, TEXT.get(i));
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        for (int i = 0; i < 3; i++) v.say("" + i, TEXT.get(i), 0, "");
         until("done 2");
         settle();
         assertEquals(Arrays.asList("open en-US-Wavenet-A 1200", "start 0", "done 0", "start 1", "done 1", "start 2", "done 2"), log);
@@ -303,7 +305,7 @@ public class CloudVoiceTest {
 
     /** It says nothing about the file, so the clip that was paid for stays, and the next Play has it. */
     @Test public void aPlayerThatThrowsLeavesTheClip() throws Exception {
-        CloudVoice v = ready("open en-US-Wavenet-A 1200");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
         throwing = true;
         sayAll(v);
         until("fallback 0 player");
@@ -311,7 +313,7 @@ public class CloudVoiceTest {
         assertEquals(0, open);
         throwing = false;
         log.clear();
-        ready("open en-US-Wavenet-A 1200").say("0", "One.");
+        ready("open en-US-Wavenet-A 1200").say("0", "One.", 0, "");
         until("done 0");
         assertEquals(1, java.util.Collections.frequency(google.said(), "One."));
     }
@@ -323,6 +325,49 @@ public class CloudVoiceTest {
         assertFalse(p.matcher(new String(Files.readAllBytes(new File("src/debug" + path).toPath()), "UTF-8")).find());
         assertTrue(p.matcher(new String(Files.readAllBytes(new File("src/release" + path).toPath()), "UTF-8")).find());
         assertFalse(new File("src/main" + path).exists());
-        assertFalse(p.matcher(new String(Files.readAllBytes(new File("src/main/java/io/github/abe238/reader/CloudVoice.java").toPath()), "UTF-8")).find());
+        assertFalse(p.matcher(new String(Files.readAllBytes(new File("src/main/java/io/github/abe238/reader/ClipVoice.java").toPath()), "UTF-8")).find());
+    }
+
+    /** The key of the only clip that is on the disk after "One." was read. */
+    private String keyOf(String text) throws Exception {
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        hold = true;
+        v.say("k", text, 0, "");
+        until("start k");
+        String key = v.at().key;
+        v.close();
+        settle();
+        hold = false;
+        log.clear();
+        return key;
+    }
+
+    @Test public void goesOnInTheMiddleOfTheSameSoundAndNoOther() throws Exception {
+        String key = keyOf("One.");
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        v.say("0", "One.", 2000, key);
+        v.say("1", "Two.", 2000, key);
+        v.say("2", "One.", 100, key);
+        until("done 2");
+        assertEquals("a little earlier, and from the first letter in another sound or right at the start",
+            Arrays.asList("open en-US-Wavenet-A 1200", "start 0 at 1700", "done 0", "start 1", "done 1", "start 2", "done 2"), log);
+        v.close();
+    }
+
+    @Test public void tellsWhereTheSoundIs() throws Exception {
+        ClipVoice v = ready("open en-US-Wavenet-A 1200");
+        assertNull("nothing yet", v.at());
+        hold = true;
+        v.say("0", "One.", 0, "");
+        until("start 0");
+        assertEquals("0 1234", v.at().id + " " + v.at().ms);
+        assertTrue(v.at().key, v.at().key.matches("[0-9a-f]{64}"));
+        main.submit(waiting::done).get();
+        position = -1;
+        assertEquals("between two pieces it is the end of the last one", "0 3000", v.at().id + " " + v.at().ms);
+        v.say("1", "Two.", 0, "");
+        until("start 1");
+        assertNull("a player that does not know", v.at());
+        v.close();
     }
 }

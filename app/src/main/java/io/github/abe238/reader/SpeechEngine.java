@@ -21,8 +21,8 @@ import java.util.Set;
  * Speaker.Engine on Android's TextToSpeech, with the voice that is installed. Only this class and DeviceVoice know Android's speech classes.
  * Only voices that work without a connection are used, going by what the speech app says of them. It is another app, so what it does with the text is out of our hands.
  *
- * This class cannot make a sound. What becomes of a piece is up to DeviceVoice, and there are two of them: the one in src/release speaks,
- * the one in src/debug writes files and plays nothing. A build holds only its own, so a debug app has no code that could play.
+ * This class cannot make a sound. What becomes of a piece is up to two others: DeviceClips has it written into a file, which ClipVoice then plays,
+ * and DeviceVoice lets Android speak it. DeviceVoice and ClipPlayer have a silent twin in src/debug, and a build holds only its own, so a debug app has no code that could play.
  * Every method may be called from any thread. The work itself runs on the main thread, in order.
  */
 abstract class SpeechEngine implements Speaker.Engine {
@@ -39,7 +39,7 @@ abstract class SpeechEngine implements Speaker.Engine {
     // Main thread only from here on.
     TextToSpeech tts;
     private final SoundGuard guard;
-    private String voice;  // The name of the voice that was chosen.
+    String voice;  // The name of the voice that was chosen.
     private Runnable late;  // Waits for an engine that never finishes starting.
 
     SpeechEngine(Context context, Speaker.Events events) {
@@ -52,8 +52,10 @@ abstract class SpeechEngine implements Speaker.Engine {
     abstract int utter(String id, String text);
 
     /** tts began or finished a piece. Its own thread. */
-    void began(String id) { events.started(id); }
+    void began(String id) { events.started(id, 0); }
     void finished(String id) { events.done(id); }
+    /** tts could not do a piece, or has died. */
+    void lost(String id) { events.failed(id); }
 
     /** After the end: what utter() left behind. */
     void clean() { }
@@ -131,7 +133,10 @@ abstract class SpeechEngine implements Speaker.Engine {
 
     // ---- saying
 
-    @Override public void say(String id, String text) {
+    /** Android does not say where it is in a sentence. */
+    @Override public Speaker.Mark at() { return null; }
+
+    @Override public void say(String id, String text, long ms, String key) {
         onMain(() -> {
             if (closed || tts == null) return;
             boolean ok = false;
@@ -149,7 +154,7 @@ abstract class SpeechEngine implements Speaker.Engine {
 
     private void failed(String id) {
         watch.over(id);
-        events.failed(id);
+        lost(id);
     }
 
     /** Android tells nobody when the speech app dies in the middle of a piece, so somebody has to look. Main thread, every LOOK_MS while a piece is out. */
@@ -158,7 +163,7 @@ abstract class SpeechEngine implements Speaker.Engine {
         boolean speaking = false;
         try { speaking = tts != null && tts.isSpeaking(); } catch (RuntimeException x) { MainActivity.log("speech", x); }
         String gone = watch.look(speaking);
-        if (gone != null) events.failed(gone); else main.postDelayed(look, LOOK_MS);
+        if (gone != null) lost(gone); else main.postDelayed(look, LOOK_MS);
     }
 
     /** The pieces tts has and did not report as over, and whether it still works on them. It counts looks, not time, so a device that sleeps proves nothing. */

@@ -115,6 +115,7 @@ if not has(b'synthesizeToFile'): bad.append('the debug app has no silent voice')
 release = {p.name: p.read_bytes() for p in pathlib.Path(sys.argv[2]).rglob('*.class')}
 if b'\x00\x05speak' not in release['DeviceVoice.class']: bad.append('the release voice does not speak')
 if b'android/media/MediaPlayer' not in release['ClipPlayer.class']: bad.append('the release does not play clips')
+if b'synthesizeToFile' not in release['DeviceClips.class']: bad.append('the release makes no sound files, so it cannot go on in the middle of a sentence')
 fake = b'https://localhost:8443'
 if fake not in dex: bad.append('the debug app has no server for tests')
 bad += ['the release knows the server for tests: ' + n for n, b in release.items() if b'localhost' in b or b'fake-root' in b or n.startswith('Wire$')]

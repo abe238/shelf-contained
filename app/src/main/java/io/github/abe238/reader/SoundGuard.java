@@ -14,7 +14,7 @@ import android.os.Build;
  * What else may want the speaker while a book is read aloud. Tells the engine's Events when another app takes the sound (focus) or when the
  * headphones go (noisy). It makes no sound itself, and it is the same in every build. Main thread only.
  */
-final class SoundGuard implements CloudVoice.Sound {
+final class SoundGuard implements ClipVoice.Sound {
     private final Context context;
     private final Speaker.Events events;
     private BroadcastReceiver noisy;

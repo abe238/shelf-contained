@@ -18,15 +18,17 @@ import java.util.Locale;
  * that comes late finds the door shut. Engines are always closed outside the lock, because letting go of one can take a while.
  *
  * Every answer goes to the Sink as one JSON object. "s" is the session it belongs to, and the page ignores any other:
- * {s, ready, max, voice}, {s, fail: no_engine|no_voice|network_only|engine}, {s, start: id}, {s, done: id}, {s, err: id}, {s, stopped: why},
+ * {s, ready, max, voice}, {s, fail: no_engine|no_voice|network_only|engine}, {s, start: id, ms}, {s, done: id}, {s, err: id}, {s, stopped: why, id, ms, key},
  * {s, fallback: code, id}: the Google voice can go no further, and the voice of the device has to go on at the first letter of that piece, or from the start when id is empty.
+ * ms is where in the sound of the piece it began or ended, and key names that sound. They are left out when nobody knows them.
  */
 final class Speaker {
     interface Sink { void event(String json); }
 
     /** What an engine reports. Any thread, and possibly before the call that caused it returns. */
     interface Events {
-        void started(String id);
+        /** ms: how far into the piece it began, 0 for its first letter. */
+        void started(String id, long ms);
         void done(String id);
         void failed(String id);
         /** Something else wants the speaker, or the sound path changed: reason is focus or noisy. */
@@ -38,17 +40,33 @@ final class Speaker {
     /** Answers once open() is over. The code is empty when all is well, else no_engine, no_voice or network_only. */
     interface Opened { void result(String code, String voice, int limit); }
 
+    /** A moment in the sound of one piece. The key stands for the exact sound: text, voice and speed. With another key, ms means nothing. */
+    static final class Mark {
+        final String id, key;
+        final long ms;
+
+        Mark(String id, long ms, String key) {
+            this.id = id;
+            this.ms = ms;
+            this.key = key;
+        }
+    }
+
     interface Engine {
         /** Starts the engine and picks a voice that works without a connection. Any thread, any later thread for the answer. */
         void open(String lang, Opened done);
-        /** Queues one piece after the ones before it. */
-        void say(String id, String text);
+        /** Queues one piece after the ones before it. It begins at the moment ms when its sound is the one that key names, and else at its first letter. */
+        void say(String id, String text, long ms, String key);
+        /** Where the sound is now, or null when that is not known. Any thread, and it waits for no other. */
+        Mark at();
         /** Stops, drops what is queued, and lets go of everything. Returns at once. Safe to call twice, and before or during open(), which then does nothing more. */
         void close();
     }
 
-    /** device: only the voice of the device will do. */
-    interface Factory { Engine make(Events events, boolean device); }
+    /** What a session reads with: the best there is, the voice of the device from sound files, or that voice as Android speaks it. */
+    static final int BEST = 0, DEVICE = 1, PLAIN = 2;
+
+    interface Factory { Engine make(Events events, int how); }
 
     private final Factory factory;
     private final Sink sink;
@@ -79,7 +97,7 @@ final class Speaker {
     }
 
     /** Opens an engine for a book language such as en or pt-BR (empty: the language of the device). Returns the number of the new session, or 0 when nothing may be read now. */
-    int start(String lang, boolean device) {
+    int start(String lang, int how) {
         Engine old, e;
         int mine;
         synchronized (this) {
@@ -87,12 +105,12 @@ final class Speaker {
             old = drop();
             mine = ++session;
             e = engine = factory.make(new Events() {
-                @Override public void started(String id) { tell(mine, "start", id); }
+                @Override public void started(String id, long ms) { began(mine, id, ms); }
                 @Override public void done(String id) { over(mine, id); }
                 @Override public void failed(String id) { fault(mine, id); }
                 @Override public void interrupted(String reason) { stopSession(mine, reason); }
                 @Override public void fallback(String id, String code) { giveUp(mine, id, code); }
-            }, device);
+            }, how);
         }
         shut(old);
         e.open(lang == null ? "" : lang, (code, voice, max) -> opened(mine, code, voice, max));
@@ -100,21 +118,35 @@ final class Speaker {
     }
 
     /** Queues a piece. A piece the engine could not take whole is refused, never cut, and that ends the session like any fault. */
-    void say(int s, String id, String text) {
+    void say(int s, String id, String text, long ms, String key) {
         Engine e;
         synchronized (this) {
             if (s != session || !ready || engine == null) return;
             e = engine;
             out.add(id);
         }
-        if (text == null || text.isEmpty() || text.length() > limit) fault(s, id); else e.say(id, text);
+        if (text == null || text.isEmpty() || text.length() > limit) fault(s, id); else e.say(id, text, ms, key);
     }
 
-    /** Stops, whatever the reason, and releases the engine. The page hears {stopped: reason} if a session was going. */
-    void stop(String reason) {
+    /** Stops, whatever the reason, and releases the engine. The page hears {stopped: reason} if a session was going. Gives back where it was, as at() does. */
+    String stop(String reason) {
         Engine e;
-        synchronized (this) { e = end(reason); }
+        String at;
+        synchronized (this) { at = at(); e = end(reason); }
         shut(e);
+        return at;
+    }
+
+    /** The moment that is heard now, as {id, ms, key}, or an empty text. */
+    synchronized String at() {
+        Mark m = engine == null || !ready ? null : engine.at();
+        return m == null ? "" : put(new JSONObject(), m).toString();
+    }
+
+    private static JSONObject put(JSONObject o, Mark m) {
+        try { if (m != null) o.put("id", m.id).put("ms", m.ms).put("key", m.key); }
+        catch (JSONException never) { }
+        return o;
     }
 
     synchronized boolean active() { return engine != null; }
@@ -174,9 +206,10 @@ final class Speaker {
         shut(e);
     }
 
-    private synchronized void tell(int s, String key, String id) {
+    private synchronized void began(int s, String id, long ms) {
         if (s != session || !ready) return;  // A late answer of an engine that was let go.
-        send(s, key, id);
+        try { sink.event(new JSONObject().put("s", s).put("start", id).put("ms", ms).toString()); }
+        catch (JSONException never) { }
     }
 
     private void send(int s, String key, String value) {
@@ -186,8 +219,10 @@ final class Speaker {
 
     /** Ends the session, with the lock held. The engine it gives back, if any, has to be shut without the lock. */
     private Engine end(String reason) {
+        Mark m = engine == null || !ready ? null : engine.at();
         Engine e = drop();
-        if (e != null) send(session, "stopped", reason);
+        if (e != null) try { sink.event(put(new JSONObject().put("s", session).put("stopped", reason), m).toString()); }
+        catch (JSONException never) { }
         return e;
     }
 

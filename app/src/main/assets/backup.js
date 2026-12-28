@@ -30,7 +30,12 @@ var Backup = (function () {
     x.hl = list(v.hl, HIGHLIGHTS, lost, function (h) {
       return whole(h.s, 0, 19999) && whole(h.a, 0, 16777216) && whole(h.b, 0, 16777216) && h.a < h.b && part(h.p) ? { s: h.s, a: h.a, b: h.b, p: h.p, t: text(h.t, WORDS, lost) } : null;
     });
-    if (isObject(v.said) && whole(v.said.s, 0, 19999) && whole(v.said.a, 0, 16777216)) x.said = { s: v.said.s, a: v.said.a }; else if (v.said !== undefined) lost(); // The sentence that was read aloud last.
+    var y = v.said; // The sentence that was read aloud last, and the moment in its sound when that is known.
+    if (isObject(y) && whole(y.s, 0, 19999) && whole(y.a, 0, 16777216)) {
+      x.said = { s: y.s, a: y.a };
+      if (whole(y.ms, 0, 3600000) && typeof y.v === 'string' && /^[0-9a-f]{32,64}$/.test(y.v)) { x.said.ms = y.ms; x.said.v = y.v; } else if (y.ms !== undefined || y.v !== undefined) lost();
+      if (whole(y.e, y.a + 1, 16777216)) x.said.e = y.e; else if (y.e !== undefined) lost();
+    } else if (y !== undefined) lost();
     return x;
   }
   function checked(empty, good, fill) {

@@ -22,6 +22,7 @@ public class ClipPlayerTest {
 
     private final List<String> heard = new ArrayList<>();
     private Fake now;
+    private long from;
     private boolean startThrows, prepareThrows, releaseThrows, sourceThrows, gone;
     private final List<String> order = new ArrayList<>();
 
@@ -29,6 +30,8 @@ public class ClipPlayerTest {
         OnPreparedListener prepared;
         OnCompletionListener completed;
         OnErrorListener failed;
+        OnSeekCompleteListener sought;
+        int position;
         int released;
 
         @Override public void setOnPreparedListener(OnPreparedListener l) { prepared = l; }
@@ -37,7 +40,10 @@ public class ClipPlayerTest {
         @Override public void setDataSource(FileDescriptor f) throws IOException { order.add("source"); if (sourceThrows) throw new IOException(); }
         @Override public void setAudioAttributes(AudioAttributes a) { order.add("attributes"); }
         @Override public void prepareAsync() { if (prepareThrows) throw new IllegalStateException(); }
-        @Override public void start() { if (startThrows) throw new IllegalStateException(); }
+        @Override public void start() { order.add("start"); if (startThrows) throw new IllegalStateException(); }
+        @Override public void setOnSeekCompleteListener(OnSeekCompleteListener l) { sought = l; }
+        @Override public void seekTo(int ms) { order.add("seek " + ms); position = ms; }
+        @Override public int getCurrentPosition() { if (released > 0) throw new IllegalStateException(); return position; }
         @Override public int getDuration() { return 2500; }
         @Override public void release() { released++; if (releaseThrows) throw new IllegalStateException(); }
     }
@@ -49,8 +55,8 @@ public class ClipPlayerTest {
     private void play() throws Exception {
         File clip = new File(dir.getRoot(), "a.mp3");
         if (!gone) clip.createNewFile();
-        player.play(clip, new CloudVoice.Heard() {
-            @Override public void started(long ms) { heard.add("started " + ms); }
+        player.play(clip, from, new ClipVoice.Heard() {
+            @Override public void started(long ms, long from) { heard.add("started " + ms + (from > 0 ? " at " + from : "")); }
             @Override public void done() { heard.add("done"); }
             @Override public void broken() { heard.add("broken"); }
             @Override public void failed() { heard.add("failed"); }
@@ -119,6 +125,40 @@ public class ClipPlayerTest {
         now.prepared.onPrepared(now);
         now.completed.onCompletion(now);
         now.failed.onError(now, 1, 1);
+        assertTrue(heard.isEmpty());
+    }
+
+    @Test public void goesOnInTheMiddleAndIsSilentUntilItIsThere() throws Exception {
+        from = 1700;
+        play();
+        assertEquals("before it plays, the place is the one it was given", 1700, player.at());
+        now.prepared.onPrepared(now);
+        assertEquals("not a sound from the wrong place", Arrays.asList("source", "attributes", "seek 1700"), order);
+        assertTrue(heard.isEmpty());
+        assertEquals(1700, player.at());
+        now.sought.onSeekComplete(now);
+        now.sought.onSeekComplete(now);
+        assertEquals("told once", Arrays.asList("started 2500 at 1700"), heard);
+        now.position = 1950;
+        assertEquals(1950, player.at());
+        player.close();
+        assertEquals(-1, player.at());
+    }
+
+    @Test public void aPlaceBehindTheEndIsTheBeginning() throws Exception {
+        from = 2500;
+        play();
+        now.prepared.onPrepared(now);
+        assertEquals(Arrays.asList("started 2500"), heard);
+    }
+
+    @Test public void aStopWhileItMovesIsSilent() throws Exception {
+        from = 100;
+        play();
+        now.prepared.onPrepared(now);
+        player.close();
+        now.sought.onSeekComplete(now);
+        assertEquals(Arrays.asList("source", "attributes", "seek 100"), order);
         assertTrue(heard.isEmpty());
     }
 }
