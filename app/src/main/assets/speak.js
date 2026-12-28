@@ -255,7 +255,7 @@ var Speak = (function () {
         awake: function (cloud) { if (!cloud) works = true; else pill('Google voice, ' + count(Native.googleUsed()) + ' characters used this month'); Shelf.read.touched(); } // A listener does not touch the screen, and the screen must not sleep, because reading ends when it does. Ten minutes after the last piece it may.
       }
     });
-    btn.onclick = $('wait').onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid; Shelf.read.at = c.at;
+    btn.onclick = $('wait').onclick = c.toggle; $('voices').onclick = function () { voices(state); }; window.onSpeech = c.event; Shelf.read.left = c.left; Shelf.read.laid = c.laid; Shelf.read.tell = c.tell;
   }
   return { cursor: cursor, wordStart: wordStart, read: read, controller: controller, say: say };
 })();

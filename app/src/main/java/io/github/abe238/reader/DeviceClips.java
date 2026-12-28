@@ -181,12 +181,10 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
             if (closed || j == null) return;
             long size = j.part.length();
             if (size > HEAD && j.part.renameTo(j.file)) {
+                if (j.early != null) j.early.file = j.file;
                 keep(j.file);
                 boolean same = learn(j.file);
-                if (j.early != null) {
-                    j.early.file = j.file;
-                    if (same) j.early.size = size; else j.early.failed = true;
-                }
+                if (j.early != null) { if (same) j.early.size = size; else j.early.failed = true; }
                 j.to.answer("", j.file);
             } else {  // Every piece has something to say. A file without sound would let the pages run away in silence.
                 fail(j);

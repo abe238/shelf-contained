@@ -196,7 +196,8 @@ final class ClipVoice implements Speaker.Engine {
     @Override public Speaker.Mark at() {
         Now n = now;
         if (n == null) return null;
-        long length = n.length(), ms = n.over ? length : player.at();
+        long ms = player.at(), length = n.length();
+        if (n.over) ms = length;  // Looked at last: it may have ended in between.
         return ms < 0 || now != n || n.over && length == 0 ? null : new Speaker.Mark(n.id, ms, n.name + "." + length);
     }
 

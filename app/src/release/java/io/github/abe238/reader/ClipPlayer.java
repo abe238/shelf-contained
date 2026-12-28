@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.Arrays;
 
 /** Plays the clips, aloud. This folder is in release builds only. Its twin in src/debug only waits. Main thread only, but for at(). */
 class ClipPlayer implements ClipVoice.Player {
@@ -121,7 +122,7 @@ class ClipPlayer implements ClipVoice.Player {
 
     /** Plays a file while it grows. Only this thread lets go of the track, so nothing is taken away under a write. */
     private final class Stream extends Thread {
-        private static final int STEP = 10, START_MS = 100, BUFFER_MS = 250;
+        private static final int STEP = 5, START_MS = 20, BUFFER_MS = 180;
         private final ClipVoice.Early clip;
         private final long ms, of;
         private final ClipVoice.Heard heard;
@@ -145,6 +146,7 @@ class ClipPlayer implements ClipVoice.Player {
             catch (IOException | RuntimeException e) { MainActivity.log("sound", e); }
             finally {
                 synchronized (this) {
+                    quiet();
                     if (track != null) track.release();
                     track = null;
                 }
@@ -158,8 +160,12 @@ class ClipPlayer implements ClipVoice.Player {
         /** True when all of it was heard. */
         private boolean sound() throws IOException {
             long from = at;
-            while (!dead && !clip.failed && clip.size < 0 && clip.file.length() < clip.byteAt(from + START_MS)) SystemClock.sleep(STEP);
-            if (clip.size >= 0 && from >= clip.length()) from = ClipVoice.begin(ms, of, clip.length());
+            // Known limit: while the file grows nobody knows its length, so a voice that became slower or faster goes on some words off, in this one piece.
+            for (int waited = 0; !dead && !clip.failed && clip.size < 0 && clip.file.length() < clip.byteAt(from + START_MS); waited += STEP) {
+                if (waited > ClipVoice.SLOW) return false;
+                SystemClock.sleep(STEP);
+            }
+            if (clip.size >= 0) from = ClipVoice.begin(ms, of, clip.length());
             if (dead || clip.failed) return false;
             int frame = 2 * clip.channels, mask = clip.channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
             int least = AudioTrack.getMinBufferSize(clip.rate, mask, AudioFormat.ENCODING_PCM_16BIT);
@@ -172,12 +178,13 @@ class ClipPlayer implements ClipVoice.Player {
             }
             byte[] b = new byte[clip.rate / 50 * frame];
             long begin = at = from, frames = 0;
-            int have = 0;
+            int have = 0, idle = 0;
             try (RandomAccessFile in = open()) {
                 in.seek(clip.byteAt(from));
                 while (!dead) {
+                    if (clip.failed) return false;
                     int n = in.read(b, have, b.length - have);
-                    if (n > 0) have += n;
+                    if (n > 0) { have += n; idle = 0; }
                     int whole = have - have % frame;
                     if (whole > 0) {
                         int w = t.write(b, 0, whole);
@@ -185,22 +192,21 @@ class ClipPlayer implements ClipVoice.Player {
                         System.arraycopy(b, w, b, 0, have -= w);
                         if (frames == 0 && w > 0) { final long f = from; tell(() -> heard.started(clip.length(), f)); }
                         frames += w / frame;
-                    } else if (clip.failed) return false;
-                    else if (clip.size >= 0 && in.getFilePointer() >= clip.size) break;
-                    else SystemClock.sleep(STEP);
+                    } else if (clip.size >= 0 && in.getFilePointer() >= clip.size) {
+                        if (in.getFilePointer() > clip.size) return false;  // Not the file that was read before.
+                        break;
+                    } else {
+                        if ((idle += STEP) > ClipVoice.SLOW) return false;  // The speech app hangs.
+                        SystemClock.sleep(STEP);
+                    }
                     at = begin + played(t) * 1000 / clip.rate;
                 }
             }
-            synchronized (this) {
-                if (dead) return false;
-                t.stop();  // What was written is still heard.
-            }
-            long last = -1, still = 0;
-            for (long p; !dead && (p = played(t)) < frames && still < 1000; ) {
-                at = begin + p * 1000 / clip.rate;
-                still = p == last ? still + STEP : 0;  // Some devices never report the very end.
-                last = p;
-                SystemClock.sleep(STEP);
+            // Silence behind the end keeps the track running until all was heard. A stopped track forgets its position, and a short one would never start.
+            Arrays.fill(b, (byte) 0);
+            while (!dead && played(t) < frames) {
+                if (t.write(b, 0, b.length) < 0) throw new IOException("track");
+                at = begin + Math.min(frames, played(t)) * 1000 / clip.rate;
             }
             return !dead;
         }
@@ -209,15 +215,21 @@ class ClipPlayer implements ClipVoice.Player {
 
         /** The file gets another name at the moment it is whole. */
         private RandomAccessFile open() throws IOException {
-            try { return new RandomAccessFile(clip.file, "r"); }
-            catch (IOException e) { SystemClock.sleep(50); return new RandomAccessFile(clip.file, "r"); }
+            for (int waited = 0; ; waited += STEP) {
+                try { return new RandomAccessFile(clip.file, "r"); }
+                catch (IOException e) { if (dead || clip.failed || waited > 1000) throw e; }
+                SystemClock.sleep(STEP);
+            }
         }
 
         /** Silent at once. */
         synchronized void end() {
             dead = true;
-            if (track == null) return;
-            try { track.pause(); track.flush(); } catch (RuntimeException ignored) { }
+            quiet();
+        }
+
+        private void quiet() {
+            if (track != null) try { track.pause(); track.flush(); } catch (RuntimeException ignored) { }
         }
     }
 
