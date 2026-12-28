@@ -315,7 +315,7 @@
     closeCard();
     if (b.kind === 'pdf' ? !window.Pdf : early()) { soon = { id: b.id, shelf: shelf, looking: looking }; $('note').textContent = 'Opening\u2026'; return; }
     soon = null;
-    if (b.kind === 'pdf') { leave(); // Nothing can be read aloud from it. pdf.js calls pdfPages or pdfFailed when the answer is there.
+    if (b.kind === 'pdf') { leave(true); // Nothing can be read aloud from it. pdf.js calls pdfPages or pdfFailed when the answer is there.
       if (Pdf.open(b.id)) { enter(b, { spine: [], toc: [] }); pdf = busy = true; } else card({ text: 'That book could not be opened.' });
       return;
     }
@@ -323,7 +323,7 @@
     try { data = JSON.parse(Native.open(b.id)); } catch (e) { card({ text: 'That book could not be opened.' }); return; }
     enter(b, data);
     var p = remember(b); controls(); if (!keepPlace()) noRoom();
-    show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
+    show(Math.min(p.s, data.spine.length - 1), { offset: p.o, pic: p.k, stay: true }).then(function () { console.log('open ms ' + Math.round(performance.now() - t0)); });
   }
   function enter(b, data) {
     book = b; here = null; told = broken = false; meta = data; cache = {}; chap = -1;
@@ -335,7 +335,7 @@
   }
   function remember(b) { // Its place, or the start. From now on it counts as opened.
     var p = places[b.id] || { s: 0, o: 0 };
-    here = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [] }; return p;
+    here = { s: p.s, o: p.o, k: p.k, p: p.p || 0, n: Math.max(Date.now(), b.added || 0), marks: p.marks || [], hl: p.hl || [], said: p.said }; return p;
   }
   function keepPlace() { // False when there is no room for one more book.
     if (!places[book.id] && Object.keys(places).length >= Backup.BOOKS) return false;
@@ -355,7 +355,7 @@
   }
   function pdfFailed(code) { var b = book; closeBook(); card({ text: '\u201c' + b.title + '\u201d' + why(code, true) }); }
   function pdfShown() { if (seen) return; seen = true; settle(); if (!keepPlace() && !told) { told = true; noRoom(); } saveSoon(); } // Until then the last page that was shown is the place, so one that hangs or is damaged does not finish the book.
-  function closeBook() { save(); leave(); unheard = unread = false; if (pdf) Pdf.close(); pdf = false; closeCard(); token++; book = here = null; busy = false; cache = {}; blocks = []; lit = []; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
+  function closeBook() { save(); leave(true); unheard = unread = false; if (pdf) Pdf.close(); pdf = false; closeCard(); token++; book = here = null; busy = false; cache = {}; blocks = []; lit = []; $('c').textContent = ''; $('reader').hidden = true; $('library').hidden = false; $('toc').hidden = $('hunt').hidden = true; $('hits').textContent = $('hnote').textContent = $('hq').value = ''; if (picking) endPick(); Native.closeBook(); clearTimeout(idleTimer); awake('reading', false); drawLibrary(); tellOnline(); }
 
   var url = function (p) { return '/book/' + book.id + '/' + p.split('/').map(encodeURIComponent).join('/'); };
   function resolve(base, href) {
@@ -526,7 +526,7 @@
   function show(i, at, ours) {
     if (pdf && meta.spine[i]) { chap = i; page = 0; pages = 1; anchor = null; seen = false; label(); Pdf.show(i, at.last); return Promise.resolve(); }
     save(); // The last page turns may still wait to be saved.
-    if (!ours) leave();
+    if (!ours) leave(at.stay);
     if (!meta.spine[i]) { card({ text: 'This place is not in this copy of the book.' }); return Promise.resolve(); } // A bookmark from a backup can name a part that is not here.
     var my = ++token; busy = true; given = false;
     return Promise.all([prepare(i), faces(set.font)]).then(function (r) {
@@ -537,7 +537,7 @@
       return imagesReady(my).then(function () {
         if (my !== token) return;
         if (moved()) measure(); // The screen was turned while the pictures loaded.
-        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); unheard = ours && !given; unread = ours && given; save();
+        fitImages(); count(); busy = false; anchor = at.offset != null ? at.offset : null; go(find(at)); if (at.stay) toSaid(); unheard = ours && !given; unread = ours && given; save();
         // Only the neighbors stay in memory. Old tablets have little of it.
         Object.keys(cache).forEach(function (k) { if (/^\d+$/.test(k) && Math.abs(k - i) > 1) delete cache[k]; });
         setTimeout(function () { if (my === token && i + 1 < meta.spine.length) prepare(i + 1); }, 400);
@@ -619,9 +619,15 @@
   // unheard: the reading opened this chapter and has not said a word of it, so it is not the place yet. After a tap on Stop it is (given), but nobody read it, so it does not finish the book (unread).
   var saveTimer, unheard = false, unread = false, given = false;
   window.save = function () {
-    clearTimeout(saveTimer); if (!book || busy || unheard || chap < 0) return;
-    if (!pdf) settle(); if (places[book.id] === here) put('places', places);
+    clearTimeout(saveTimer); if (!book || chap < 0) return;
+    var ok = !busy && !unheard; if (ok && !pdf) settle(); if (ok || saidTimer) keep();
   };
+  function keep() { clearTimeout(saidTimer); saidTimer = 0; if (book && places[book.id] === here) put('places', places); }
+  // The start of the sentence that was read aloud last, kept with the place, so Play goes on there on another day too. It is stored at most every five seconds, and at every save.
+  var saidTimer = 0;
+  function spoke(a) { here.said = { s: chap, a: a }; if (!saidTimer) saidTimer = setTimeout(keep, 5000); }
+  function saidAt() { return here.said && here.said.s === chap ? here.said.a : -1; }
+  function toSaid() { var a = saidAt(), p = a > 0 ? find({ offset: a }) : 0; if (p > page) { anchor = null; go(p); } } // On a smaller screen than last time the page can end before the sentence.
   function settle() {
     var p = here, at = spot(); p.s = chap; p.o = at.offset; p.k = at.pic; p.p = broken ? before[chap] / total : progress();
     p.done = !unread && !broken && chap === meta.spine.length - 1 && page === pages - 1;
@@ -629,7 +635,8 @@
   function step(p) { anchor = null; go(p, true); saveSoon(); }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   // The person goes somewhere, or marks something here (stay). Called before anything moves or loads, so reading aloud ends at once. A chapter that nobody heard stays unheard, so the save of a closing book does not keep it.
-  function leave(stay) { if (window.Shelf && Shelf.read.left) Shelf.read.left(stay); }
+  // Whoever goes somewhere means that place, so the sentence that was spoken last is forgotten. It stays when the book opens or closes.
+  function leave(stay) { if (!stay && here) here.said = undefined; if (window.Shelf && Shelf.read.left) Shelf.read.left(); }
   function turn(d) {
     if (pdf) return Pdf.turn(d);
     leave(); if (busy) return;
@@ -872,15 +879,16 @@
 
   // What speak.js reads aloud with. Positions are character positions of the chapter text, the same as in places[].
   window.Shelf.read = {
-    now: function () { var l = (meta && meta.lang || '').trim().replace(/_/g, '-'); return book && !pdf && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l) ? l : '', root: $('c'), bad: broken } : null; },
+    now: function () { var l = (meta && meta.lang || '').trim().replace(/_/g, '-'); return book && !pdf && !busy && chap >= 0 ? { id: book.id, chap: chap, n: meta.spine.length, page: page, from: offset(), said: saidAt(), lang: /^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(l) ? l : '', root: $('c'), bad: broken } : null; },
     where: function () { return book && !pdf && !busy && chap >= 0 ? { chap: chap, page: page } : null; },
     pageOf: function (o) { return Math.max(0, Math.min(pages - 1, find({ offset: o }))); },
     turn: function (p) { if (p !== page) step(p); },
     edge: function () { return page + 1 < pages ? locate(page + 1) : -1; }, // Where the next page starts.
     peek: function (i) { return prepare(i).then(function (r) { if (Math.abs(i - chap) > 1) delete cache[i]; return { root: r.frag, bad: !!r.bad }; }); }, // A chapter without showing it.
     open: function (i) { return show(i, { offset: 0 }, true); },
+    spoke: spoke, // A sentence starts, at this position.
     began: function () { if (unheard || unread) { unheard = unread = false; save(); } },
-    stopped: function () { if (busy) given = true; else if (unheard) { unheard = false; unread = true; save(); } },
+    stopped: function () { if (busy) given = true; else if (unheard) { unheard = false; unread = true; } save(); },
     keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.

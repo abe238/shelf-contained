@@ -56,6 +56,13 @@ eq(join(side({ [A]: { s: 1, o: 5, p: .3, n: 1 } }), side({ [A]: at(5, { marks: [
 r = join(side({ [A]: at(5, { marks: [mark(1, .5, 'mine')] }) }), side({ [A]: at(5, { marks: [mark(1, .5, 'theirs'), mark(2, .4)] }) })); eq(r.places[A].marks, [mark(2, .4), mark(1, .5, 'mine')]);
 r = join(side({ [A]: at(0, { s: 0, p: 0 }) }), side({ [A]: at(40, { p: .6, done: true }) })); eq([r.places[A].o, r.places[A].p, r.places[A].done, r.added.places, r.places[A].marks], [40, .6, true, 1, []], 'a book that was only opened gets the place of the file');
 r = join(side({ [A]: at(0, { s: 0, k: 3, p: .6 }) }), side({ [A]: at(40, { p: .2 }) })); eq([r.places[A].s, r.places[A].o, r.places[A].k, r.added.places, r.places[A].marks.length], [0, 0, 3, 0, 1], 'the fourth picture of a chapter without text is a place, not the start');
+// ---- the sentence that was read aloud last
+const said = { s: 1, a: 77 }; eq(B.places({ [A]: at(9, { said }) }), { value: { [A]: at(9, { said }) }, dropped: false }); eq(B.places({ [A]: at(9, { said: Object.assign({ x: 1 }, said) }) }).value[A].said, said);
+for (const bad of [null, 5, [], {}, { s: 1 }, { s: -1, a: 2 }, { s: 1, a: 1.5 }, { s: 1, a: 1e9 }, { s: '1', a: 2 }]) eq(B.places({ [A]: at(9, { said: bad }) }), { value: { [A]: at(9) }, dropped: true }, 'a damaged one goes, and the place stays');
+const mine0 = more => side({ [A]: at(0, Object.assign({ s: 0, p: 0 }, more)) }); eq(join(side({}), side({ [A]: at(9, { said }) })).places[A].said, said, 'it comes with the place'); eq(join(mine0(), side({ [A]: at(9, { said }) })).places[A].said, said);
+eq('said' in join(side({ [A]: at(5) }), side({ [A]: at(9, { said }) })).places[A], false, 'not without the place'); eq(join(side({ [A]: at(5, { said }) }), side({ [A]: at(9, { said: { s: 1, a: 3 } }) })).places[A].said, said, 'the one here stays');
+eq('said' in join(mine0({ said: { s: 0, a: 0 } }), side({ [A]: at(9) })).places[A], false, 'a first sentence is no place to lose'); r = join(mine0({ said: { s: 0, a: 60 } }), side({ [A]: at(9) })); eq([r.places[A].o, r.places[A].said, r.places[A].marks.length], [0, { s: 0, a: 60 }, 1], 'a later one is');
+
 const lights = (mine, theirs) => join(side({ [A]: at(5, { hl: mine }) }), side({ [A]: at(5, { hl: theirs }) })).places[A].hl;
 eq(lights([hl(10, 20, 'short')], [hl(15, 30, 'longer')]), [hl(10, 30, 'longer')]); eq(lights([hl(10, 20, 'a')], [hl(20, 25, 'b')]), [hl(10, 25, 'a')], 'touching'); eq(lights([hl(10, 40, 'a')], [hl(15, 20, 'b')]), [hl(10, 40, 'a')]);
 eq(lights([hl(10, 20, 'a'), hl(30, 45, 'b')], [hl(18, 33, 'c')]), [hl(10, 45, 'b')], 'one that bridges two'); eq(lights([hl(10, 20)], [hl(10, 20, 'x', 0), hl(21, 22)]), [hl(10, 20, 'x', 0), hl(10, 20), hl(21, 22)]);

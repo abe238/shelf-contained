@@ -105,12 +105,13 @@ var Speak = (function () {
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
   // env = { native: { start(lang, device) -> session, say(session, id, text), stop() }, lang(), read({root}) -> { text, breaks, gaps },
   //         wait(ms, f) -> function that calls it off, time(),
-  //         page: { now(), where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, began(), stopped(), keep(), hide() },
+  //         page: { now() -> with said, the start of the sentence that was spoken last in this chapter, or -1, where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, spoke(offset), began(), stopped(), keep(), hide() },
   //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
   // One reading is s. It ends when the person taps the button or goes anywhere (left), or when the app says so (closed book, left the screen).
-  // The page says left() at the start of every move of the person, and left(true) when the person marks text, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
+  // The page says left() at the start of every move of the person, when the person marks text, and when the book closes, and never for a turn or a chapter of ours. Nothing here guesses it from page numbers.
+  // The page also keeps where the last piece started, and forgets it at a move, so the next Play goes on there, also in another layout or on another day.
   function controller(env) {
-    var s = null, last = null, told = '', pace = 65, off = null; // told: why the Google voice failed the last time, so the same reason is not explained at every Play. last: where the last piece started, so the next Play goes on there, unless the person went anywhere in between.
+    var s = null, told = '', pace = 65, off = null; // told: why the Google voice failed the last time, so the same reason is not explained at every Play.
     function still() { if (off) off(); off = null; }
     function end() { still(); if (s) { s = null; env.ui.playing(false); } }
     function stopHere() { if (s) env.native.stop(); end(); }
@@ -124,7 +125,7 @@ var Speak = (function () {
     function calm(f) { if (env.page.where()) f(); else s.later = f; } // While a typeface loads there is no page to turn, so it waits for laid().
     function load(now, from, at) { // at: cut from exactly this letter.
       still(); s.since = 0;
-      s.seq++; s.chap = now.chap; s.book = now.id; s.chapters = now.n; s.heard = -1; s.next = 0; s.pieces = []; s.from = from; s.spot = -1;
+      s.seq++; s.chap = now.chap; s.chapters = now.n; s.heard = -1; s.next = 0; s.pieces = []; s.from = from; s.spot = -1;
       s.read = env.read(now); s.more = now.bad ? function () { return null; } : cursor(s.read, at >= 0 ? at : wordStart(s.read, from), s.max);
       pump(); if (!s.pieces.length) advance();
     }
@@ -153,7 +154,7 @@ var Speak = (function () {
     function begin() {
       var now = env.page.now(); if (!now || now.chap !== s.chap) return stopHere();
       if (s.again >= 0) return load(now, s.from, s.again);
-      load(now, last && last.id === now.id && last.chap === now.chap && (env.page.pageOf(last.a) === now.page || last.edge >= 0 && env.page.pageOf(last.edge) === now.page) ? last.a : now.from);
+      load(now, now.said >= 0 ? now.said : now.from);
     }
     // The Google voice is over. A piece is heard whole or not at all, so the voice of the device starts at the first letter of the one that failed.
     function fall(e) {
@@ -162,7 +163,6 @@ var Speak = (function () {
       env.ui.playing(true, true); s.n = env.native.start(s.lang, true); if (!s.n) return end(); // The app has left the screen.
       if (told !== e.fallback) { told = e.fallback; env.ui.say(s.why + GOES_ON, 'google'); }
     }
-    function left(stay) { stopHere(); if (!stay) last = null; }
     function piece(id) { var m = /^(\d+):(\d+)$/.exec(id || ''); return m && +m[1] === s.seq && s.pieces[+m[2]] ? +m[2] : -1; }
     function follow(o) { var cur = env.page.where(), p; if (cur && (p = env.page.pageOf(o)) !== cur.page) env.page.turn(p); }
     // A sentence can run over the end of the page. Android says when a sentence starts, and before version 8 nothing more, so the turn in the middle of one goes by the clock:
@@ -170,13 +170,13 @@ var Speak = (function () {
     function ahead(k, t) {
       still(); var p = s.pieces[k], cur = env.page.where(); if (!cur || env.page.pageOf(p.b - 1) <= cur.page) return;
       var edge = env.page.edge(), mine = s; if (edge <= p.a || edge >= p.b) return;
-      off = env.wait(Math.max(0, t + (edge - p.a) * pace - env.time()), function () { off = null; if (s !== mine || s.heard !== k) return; last.edge = s.spot = edge; follow(edge); ahead(k, t); });
+      off = env.wait(Math.max(0, t + (edge - p.a) * pace - env.time()), function () { off = null; if (s !== mine || s.heard !== k) return; s.spot = edge; follow(edge); ahead(k, t); });
     }
     function started(k) {
       var t = env.time(), b = s.pieces[s.heard], n = b ? b.b - b.a : 0; if (s.since && k === s.heard + 1 && n >= 40) pace = Math.max(20, Math.min(300, pace * 0.6 + (t - s.since) / n * 0.4)); s.since = t;
       s.spoke = true; if (s.waiting) { s.waiting = false; env.ui.playing(true, false, s.why && s.why + GOES_ON); }
       if (s.google) told = '';
-      s.heard = k; last = { id: s.book, chap: s.chap, a: s.spot = Math.max(s.pieces[k].a, s.from) }; // A word that began on the page before does not turn back to it.
+      s.heard = k; env.page.spoke(s.spot = Math.max(s.pieces[k].a, s.from)); // A word that began on the page before does not turn back to it.
       follow(s.spot); ahead(k, t); env.page.began(); env.ui.awake(s.google); pump();
     }
     function over() { still(); follow(s.spot = s.pieces[s.heard].b - 1); env.page.keep(); advance(); } // The last letter may stand pages after the start of the piece.
@@ -197,7 +197,7 @@ var Speak = (function () {
     }
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
     function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) { follow(s.spot); if (s.heard >= 0) ahead(s.heard, s.since); } if (f) f(); } // The end of the page is somewhere else now.
-    return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: left, laid: laid };
+    return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: stopHere, laid: laid };
   }
 
   // ---------------------------------------------------------------- the page

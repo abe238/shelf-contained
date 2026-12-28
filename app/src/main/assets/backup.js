@@ -30,6 +30,7 @@ var Backup = (function () {
     x.hl = list(v.hl, HIGHLIGHTS, lost, function (h) {
       return whole(h.s, 0, 19999) && whole(h.a, 0, 16777216) && whole(h.b, 0, 16777216) && h.a < h.b && part(h.p) ? { s: h.s, a: h.a, b: h.b, p: h.p, t: text(h.t, WORDS, lost) } : null;
     });
+    if (isObject(v.said) && whole(v.said.s, 0, 19999) && whole(v.said.a, 0, 16777216)) x.said = { s: v.said.s, a: v.said.a }; else if (v.said !== undefined) lost(); // The sentence that was read aloud last.
     return x;
   }
   function checked(empty, good, fill) {
@@ -126,7 +127,7 @@ var Backup = (function () {
     Object.keys(theirs.places).forEach(function (id) {
       var t = copy(theirs.places[id]), m = out.places[id], extra = t.marks;
       if (!m) { if (room-- <= 0) { out.skipped++; return; } m = out.places[id] = copy(t); m.marks = []; m.hl = []; n.places++; }
-      else if (m.s === 0 && m.o === 0 && !(m.k > 0) && !m.done) { m.s = t.s; m.o = t.o; m.k = t.k; m.p = t.p; m.done = t.done; if (t.s || t.o) n.places++; } // A book that was only opened here has no place to lose.
+      else if (m.s === 0 && m.o === 0 && !(m.k > 0) && !m.done && !(m.said && m.said.a)) { m.s = t.s; m.o = t.o; m.k = t.k; m.p = t.p; m.done = t.done; if (t.said) m.said = t.said; else delete m.said; if (t.s || t.o) n.places++; } // A book that was only opened here has no place to lose.
       else if (t.p > 0 && !same(t, { s: m.s, o: m.o, k: m.k === undefined ? -1 : m.k })) extra = extra.concat({ s: t.s, o: t.o, k: t.k, p: t.p, t: 'Place from backup' });
       var marks = joinMarks(m.marks || [], extra), hl = joinHighlights(m.hl || [], t.hl);
       m.marks = marks.list; m.hl = hl.list; n.marks += marks.added; n.hl += hl.added; out.skipped += marks.skipped + hl.skipped;

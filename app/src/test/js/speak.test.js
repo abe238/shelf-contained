@@ -50,18 +50,18 @@ const PAGE = 40, CHAPTERS = [
   '   ',
   'Third chapter, reached after a part with no words. It also has two sentences. And a third one follows, to be sure that it is long enough for a second page.'];
 function world(opts = {}) {
-  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false, timers: [], clock: 1000 };
+  const w = { devices: [], clouds: [], whys: [], chap: 0, page: 0, busy: false, said: [], turned: [], stops: 0, starts: [], messages: [], playing: false, awake: 0, hid: 0, lang: opts.lang === undefined ? 'en' : opts.lang, session: 0, bad: opts.bad || {}, texts: opts.texts || CHAPTERS, peeks: [], opens: [], saved: [], unheard: false, timers: [], clock: 1000, last: null };
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
     wait: (ms, f) => { const x = { ms, f }; w.timers.push(x); return () => { w.timers = w.timers.filter(y => y !== x); }; }, time: () => w.clock,
     native: { start: (l, device) => { w.starts.push(l); w.devices.push(!!device); return w.refuse ? 0 : ++w.session; }, say: (n, id, t) => w.said.push({ n, id, t }), stop: () => { w.stops++; } },
     page: {
-      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
+      now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, said: w.last && w.last[0] === w.chap ? w.last[1] : -1, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
       where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o), edge: () => (w.page + 1) * PAGE,
       turn: p => { w.turned.push(p); w.page = Math.min(opts.most || 99, p); },
       peek: i => Promise.resolve().then(() => { w.peeks.push(i); return { root: w.texts[i], bad: !!w.bad[i] }; }),
       open: i => { w.opens.push(i); w.busy = true; return new Promise(r => setTimeout(r, opts.slow || 0)).then(() => { if (!w.busy) return; w.busy = false; w.chap = i; w.page = 0; w.unheard = true; }); },
-      stopped: () => { w.ended = (w.ended || 0) + 1; }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
+      stopped: () => { w.ended = (w.ended || 0) + 1; }, spoke: a => { w.last = [w.chap, a]; }, began: () => { if (w.unheard) w.saved.push([w.chap, w.page]); w.unheard = false; }, keep: () => w.saved.push([w.chap, w.page]),
       hide: () => { w.hid++; }
     },
     read: x => of(x.root), lang: () => w.lang,
@@ -160,13 +160,15 @@ const ids = w => w.said.map(x => x.id);
 
   // Where it goes on: from the page, or from where it was stopped when the page is the same.
   w = world(); w.page = 1; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), chunks(of(CHAPTERS[0]), PAGE, 400)[0]), 'from the first letter of the page');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'from the piece that was spoken, when the page is the same');
-  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.env.page.now = () => ({ id: 'other', chap: 0, n: 3, page: 0, from: 0, lang: 'en', root: CHAPTERS[0] }); w.ready(); eq(w.said[0].t, 'First chapter.', 'another book starts at its page');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'from the piece that was spoken');
+  w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); w.c.toggle(); w.said.length = 0; w.env.page.now = () => ({ id: 'other', chap: 0, n: 3, page: 0, from: 0, said: -1, lang: 'en', root: CHAPTERS[0] }); w.ready(); eq(w.said[0].t, 'First chapter.', 'another book starts at its page');
 
-  // Only Stop and Play goes on at the sentence. A move in between forgets it, also one that leads back to the same page, or the same book opened again. A selection is no move.
-  for (const [stay, goes] of [[false, 'First chapter.'], [true, Speak.say(of(CHAPTERS[0]), pieces[1])]]) for (const stopped of [true, false]) {
-    w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); if (stopped) w.c.toggle(); w.c.left(stay); eq(w.playing, false); w.said.length = 0; w.ready(); eq(w.said[0].t, goes, (stay ? 'a selection' : 'a move') + (stopped ? ' after the stop' : ' that stops it'));
-  }
+  // Where the last piece started is with the page, which forgets it at a move and keeps it for another day. page.test.js has the moves.
+  for (const stopped of [true, false]) { w = world(); w.ready(); w.ev({ start: '1:0' }); w.ev({ done: '1:0' }); w.ev({ start: '1:1' }); eq(w.last, [0, pieces[1].a], 'the page hears of every piece'); if (stopped) w.c.toggle(); w.c.left(); eq(w.playing, false); }
+  { const kept = w.last; w = world(); w.last = kept; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), pieces[1]), 'a new start of the app goes on at the piece'); }
+  w = world(); w.last = [2, 5]; w.ready(); eq(w.said[0].t, 'First chapter.', 'a piece of another chapter does not count');
+  // In another layout the piece is on another page than the one that shows. Play goes to it.
+  w = world(); const far = pieces[pieces.length - 1]; w.last = [0, far.a]; w.ready(); eq(w.said[0].t, Speak.say(of(CHAPTERS[0]), far)); w.ev({ start: '1:0' }); eq(w.page, Math.floor(far.a / PAGE), 'and its page shows');
   // A picture after the last words: nothing is said again, and no page turns back.
   w = world({ texts: ['The end.', 'Two.'], from: 8 }); w.page = 1; w.ready(); await w.tick(); eq([w.said.map(x => x.t), w.turned, w.chap], [['Two.'], [], 1], 'Play on the last picture goes on in the next chapter');
 
