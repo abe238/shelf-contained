@@ -103,7 +103,7 @@ var Speak = (function () {
     quota: 'Google says that the key has reached a limit of its own.',
     other: 'The Google voice cannot go on.'
   }, GOES_ON = ' The voice of your device reads on until the next Play.';
-  // env = { native: { start(lang, how) -> session, say(session, id, text, ms, key), stop() -> mark, at() -> mark }, lang(), read({root}) -> { text, breaks, gaps },
+  // env = { native: { start(lang, how) -> session, say(session, id, text, ms, key), stop() -> mark, where() -> mark }, lang(), read({root}) -> { text, breaks, gaps },
   //         wait(ms, f) -> function that calls it off, time(),
   //         page: { now() -> with said, the start of the sentence that was spoken last in this chapter, or -1, and mark, the moment in its sound, where(), pageOf(offset), edge() -> where the next page starts or -1, turn(page), peek(chapter) -> promise of { root, bad }, open(chapter) -> promise, spoke(offset), moment(ms, key), turned(offset), began(), stopped(), keep(), hide() },
   //         ui: { playing(on, waiting, why), say(text, code), awake(google) } }
@@ -209,7 +209,7 @@ var Speak = (function () {
     // The same text has a new layout: another size of the screen or the letters, or another typeface.
     function laid() { if (!s) return; var f = s.later; s.later = null; if (s.spot >= 0) { follow(s.spot); if (s.heard >= 0) ahead(s.heard, s.since); } if (f) f(); } // The end of the page is somewhere else now.
     return { toggle: function () { if (s) { stopHere(); env.page.stopped(); } else play(); }, event: event, left: stopHere, laid: laid,
-      at: function () { if (s && s.heard >= 0) mark(env.native.at()); return !!s; } }; // The page asks before it stores the place.
+      tell: function () { if (s && s.heard >= 0) mark(env.native.where()); return !!s; } }; // The page asks before it stores the place.
   }
 
   // ---------------------------------------------------------------- the page
@@ -242,7 +242,7 @@ var Speak = (function () {
     function moment(t) { return t ? JSON.parse(t) : null; }
     var c = controller({
       wait: function (ms, f) { var t = setTimeout(f, ms); return function () { clearTimeout(t); }; }, time: function () { return Date.now(); },
-      native: { start: function (l, how) { langNow = l; return Native.speakStart(l, how); }, say: function (n, id, t, ms, key) { Native.speakSay(n, id, t, ms, key); }, stop: function () { return moment(Native.speakStop()); }, at: function () { return moment(Native.speakAt()); } },
+      native: { start: function (l, how) { langNow = l; return Native.speakStart(l, how); }, say: function (n, id, t, ms, key) { Native.speakSay(n, id, t, ms, key); }, stop: function () { return moment(Native.speakStop()); }, where: function () { return moment(Native.speakAt()); } },
       page: Shelf.read, read: function (x) { return read(x.root); }, lang: function () { return langNow; },
       ui: {
         playing: function (on, waiting, why) {

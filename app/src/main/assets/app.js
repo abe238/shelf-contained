@@ -624,7 +624,7 @@
   };
   function keep() {
     clearTimeout(saidTimer); saidTimer = 0; if (!book) return;
-    if (Shelf.read.at && Shelf.read.at()) saidTimer = setTimeout(keep, 10000); // While it reads, so a crash costs ten seconds at most.
+    if (Shelf.read.tell && Shelf.read.tell()) saidTimer = setTimeout(keep, 10000); // While it reads, so a crash costs ten seconds at most.
     if (places[book.id] === here) put('places', places);
   }
   // The start of the sentence that was read aloud last (a), kept with the place, so Play goes on there on another day too. It is stored every ten seconds while it reads, and at every save.
@@ -903,7 +903,7 @@
     keep: function () { save(); },
     hide: function () { chrome(false); },
     touched: touched, // Keeps the screen on, and starts the ten minutes again.
-    left: null, laid: null, at: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
+    left: null, laid: null, tell: null // speak.js hears when the person goes somewhere or marks something, and when the same text has a new layout.
   };
 
   // For tests.

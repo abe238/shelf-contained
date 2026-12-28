@@ -54,7 +54,7 @@ function world(opts = {}) {
   const pageOf = o => Math.floor(o / PAGE);
   w.env = {
     wait: (ms, f) => { const x = { ms, f }; w.timers.push(x); return () => { w.timers = w.timers.filter(y => y !== x); }; }, time: () => w.clock,
-    native: { start: (l, how) => { w.starts.push(l); w.devices.push(!!how); w.how = how; return w.refuse ? 0 : ++w.session; }, say: (n, id, t, ms, key) => { w.said.push({ n, id, t }); w.from.push([ms, key]); }, stop: () => { w.stops++; return w.at; }, at: () => w.at },
+    native: { start: (l, how) => { w.starts.push(l); w.devices.push(!!how); w.how = how; return w.refuse ? 0 : ++w.session; }, say: (n, id, t, ms, key) => { w.said.push({ n, id, t }); w.from.push([ms, key]); }, stop: () => { w.stops++; return w.at; }, where: () => w.at },
     page: {
       now: () => w.busy ? null : { id: 'b1', chap: w.chap, n: w.texts.length, page: w.page, from: opts.from || w.page * PAGE, said: w.last && w.last[0] === w.chap ? w.last[1] : -1, mark: w.mark, lang: w.lang, root: w.texts[w.chap], bad: !!w.bad[w.chap] },
       where: () => w.busy ? null : { chap: w.chap, page: w.page }, pageOf: o => (w.pageOf || pageOf)(o), edge: () => (w.page + 1) * PAGE,
@@ -82,10 +82,10 @@ const ids = w => w.said.map(x => x.id);
   w.at = { id: '1:1', ms: 2345, key: K }; w.c.toggle(); eq([w.last, w.mark], [[0, 15], { ms: 2345, key: K }], 'Stop keeps where the sound was');
   w.ready(); eq([w.said[w.said.length - 2].t, w.from[w.from.length - 2], w.from[w.from.length - 1]], ['It has some sentences in it, and each one is short enough.', [2345, K], [0, '']], 'and Play goes on there, with the next piece from its start');
   w.at = null; w.ev({ start: '1:0', ms: 2045 }); eq(w.mark, { ms: 2045, key: K }, 'known again at once'); w.ev({ stopped: 'focus', id: '1:0', ms: 3000, key: K }); eq(w.mark, { ms: 3000, key: K }, 'another app takes the sound');
-  w.ready(); w.ev({ start: '1:0', ms: 0 }); eq(w.mark, null, 'another voice has another sound: it began at the first letter'); w.c.at(); eq(w.mark, null, 'and nobody knows where it is');
-  w.at = { id: '1:0', ms: 700, key: J }; eq(w.c.at(), true); eq(w.mark, { ms: 700, key: J }, 'asked while it reads');
-  w.at = { id: '1:1', ms: 50, key: K }; w.c.at(); eq([w.last[1], w.mark], [74, { ms: 50, key: K }], 'the news of the next piece can be on the way still'); w.at = { id: '9:0', ms: 5, key: K }; w.c.at(); eq(w.mark.ms, 50, 'a piece of another chapter says nothing');
-  w.at = null; w.c.toggle(); eq(w.c.at(), false, 'nothing is read');
+  w.ready(); w.ev({ start: '1:0', ms: 0 }); eq(w.mark, null, 'another voice has another sound: it began at the first letter'); w.c.tell(); eq(w.mark, null, 'and nobody knows where it is');
+  w.at = { id: '1:0', ms: 700, key: J }; eq(w.c.tell(), true); eq(w.mark, { ms: 700, key: J }, 'asked while it reads');
+  w.at = { id: '1:1', ms: 50, key: K }; w.c.tell(); eq([w.last[1], w.mark], [74, { ms: 50, key: K }], 'the news of the next piece can be on the way still'); w.at = { id: '9:0', ms: 5, key: K }; w.c.tell(); eq(w.mark.ms, 50, 'a piece of another chapter says nothing');
+  w.at = null; w.c.toggle(); eq(w.c.tell(), false, 'nothing is read');
   // The page was turned in the middle of the sentence. It goes on there, and the clock for the next turn counts from the start of the sentence.
   w = world({ texts: ['A long sentence that goes on and on over the end of the page and then over the end of the next page too, and on.'] }); w.ready(); w.ev({ start: '1:0', ms: 0 }); eq(w.timers[0].ms, 40 * 65); w.clock += w.timers[0].ms; w.timers[0].f(); eq([w.page, w.mark.e], [1, 40], 'the turn is kept');
   w.at = { id: '1:0', ms: 3000, key: K }; w.c.toggle(); eq(w.mark, { ms: 3000, key: K, e: 40 }); w.ready(); w.turned = []; w.ev({ start: '1:0', ms: 2700 }); eq([w.page, w.turned, w.last[1], w.mark.e], [1, [], 0, 40], 'the page stays'); eq(w.timers[w.timers.length - 1].ms, 80 * 65 - 2700, 'the next turn comes as much earlier');
@@ -94,7 +94,7 @@ const ids = w => w.said.map(x => x.id);
   w = world(); w.ready(); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ fallback: 'file', id: '1:1' }); eq([w.how, w.messages, w.playing], [2, [], true]); w.ev({ ready: true, max: 4000, voice: 'x' }); eq([w.said[w.said.length - 2].t.slice(0, 11), w.from[w.from.length - 2]], ['It has some', [0, '']]); w.ev({ start: '2:0', ms: 0 }); eq(w.whys.pop(), '');
   // The moment of the device's voice is not lost when the Google voice fails at the first piece, only when it had begun.
   for (const began of [false, true]) { w = world(); w.last = [0, 15]; w.mark = { ms: 2345, key: K }; w.c.toggle(); w.ev({ ready: true, max: 1200, voice: 'en-US-Wavenet-A' }); eq(w.from[0], [2345, K]); if (began) w.ev({ start: '1:0', ms: 0 }); w.ev({ fallback: 'quota', id: '1:0' }); w.from = []; w.ev({ ready: true, max: 4000, voice: 'x' }); eq(w.from[0], began ? [0, ''] : [2345, K]); if (!began) { w.ev({ start: '2:0', ms: 2045 }); eq(w.mark, { ms: 2045, key: K }); } }
-  w = world(); w.ready(); w.ev({ start: '1:0', ms: 0 }); w.at = { id: '1:0', ms: 900, key: K }; w.c.at(); w.at = null; w.ev({ done: '1:0' }); w.ev({ fallback: 'file', id: '1:1' }); w.c.toggle(); eq([w.last, w.mark], [[0, 15], null], 'a sentence that was heard whole is not read again');
+  w = world(); w.ready(); w.ev({ start: '1:0', ms: 0 }); w.at = { id: '1:0', ms: 900, key: K }; w.c.tell(); w.at = null; w.ev({ done: '1:0' }); w.ev({ fallback: 'file', id: '1:1' }); w.c.toggle(); eq([w.last, w.mark], [[0, 15], null], 'a sentence that was heard whole is not read again');
   // The Google voice that fails gives the rest to the voice of the device, as files.
   w = world(); w.c.toggle(); w.ev({ ready: true, max: 1200, voice: 'en-US-Wavenet-A' }); w.ev({ start: '1:0', ms: 0 }); w.ev({ fallback: 'no_answer', id: '1:1' }); eq([w.how, w.messages.length], [1, 1]); w = world(); w.c.toggle(); w.ev({ fallback: 'offline', id: '' }); eq([w.how, w.messages.length], [1, 1]);
 })().catch(e => { console.error(e); process.exit(1); });
