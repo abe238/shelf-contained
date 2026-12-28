@@ -76,6 +76,12 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
         while (kept.size() > KEEP) delete(kept.poll());
     }
 
+    /** A book was removed, so what was heard of it goes too. Nothing is read then. */
+    static void clear(Context context) {
+        File[] all = new File(context.getCacheDir(), "read-aloud").listFiles();
+        if (all != null) for (File f : all) delete(f);
+    }
+
     private static void delete(File f) { f.delete(); }  // One that stays is swept away the next time.
 
     /** Everything but the text that changes the sound: the speech app and its version, the voice, and the speed and the pitch of the settings. */
@@ -127,14 +133,13 @@ final class DeviceClips extends SpeechEngine implements ClipVoice.Source {
         onMain(() -> {
             Job j = jobs.remove(id);
             if (closed || j == null) return;
-            if (j.part.length() <= HEAD) {
-                boolean silent = j.part.length() == HEAD;
-                delete(j.part);
-                j.to.answer(silent ? "" : "file", null);
-            } else if (j.part.renameTo(j.file)) {
+            if (j.part.length() > HEAD && j.part.renameTo(j.file)) {
                 keep(j.file);
                 j.to.answer("", j.file);
-            } else j.to.answer("file", null);
+            } else {  // Every piece has something to say. A file without sound would let the pages run away in silence.
+                delete(j.part);
+                j.to.answer("file", null);
+            }
         });
     }
 

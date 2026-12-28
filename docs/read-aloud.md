@@ -18,7 +18,13 @@ Prices, menus and versions on this page come from the official pages linked here
 2. The first sentence can take a while on an old tablet. "Getting the voice ready…" means it is working on it.
 3. A line at the top of the page says **Reading aloud**. Tap it to stop, or tap the button again.
 
-**Come back whenever you like.** The next **Play** picks up at the start of the sentence where you stopped (a very long sentence is read in parts, and it picks up at the part). That also works tomorrow, after you closed the book or restarted the tablet, and after you changed the text size. If you turn a page yourself or jump somewhere else, **Play** starts at the page you chose. If the battery dies in the middle of a sentence, you may hear the last few seconds again.
+**Come back whenever you like.** The next **Play** picks up where you stopped, in the middle of the sentence, about a third of a second earlier so you do not land in half a word. That also works tomorrow, after you closed the book or restarted the tablet, and every book keeps its own moment. A few things to know:
+
+- If you turn a page yourself or jump somewhere else, **Play** starts at the page you chose.
+- If you change the voice, its speed or its pitch, or the speech engine gets an update, the sentence begins again from its first word (a very long sentence is read in parts, and then the part does).
+- If the battery dies in the middle of a sentence, you may hear the last few seconds again.
+- Take a book off the shelf and add the same file again, and it still knows. Another edition is another book.
+- PDF files cannot be read aloud, and books with copy protection do not open here at all.
 
 The pages turn by themselves, also in the middle of a sentence. That moment is an estimate, so it can be a little early or late. Turn one yourself and the reading stops, because you clearly have other plans. It also stops when you close the book, leave the app, unplug your headphones, or another app wants the sound. The volume keys work as usual.
 

@@ -77,7 +77,7 @@ const fire = w => { const x = w.timers.shift(); w.clock += x.ms; x.f(); };
 const ids = w => w.said.map(x => x.id);
 
 (async () => { // The moment in the sound of a sentence.
-  const K = 'a'.repeat(32), J = 'b'.repeat(32);
+  const K = 'a'.repeat(32) + '.5000', J = 'b'.repeat(32) + '.6000';
   let w = world(); w.ready(); eq(w.from[0], [0, ''], 'the first time from the first letter'); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ start: '1:1', ms: 0 });
   w.at = { id: '1:1', ms: 2345, key: K }; w.c.toggle(); eq([w.last, w.mark], [[0, 15], { ms: 2345, key: K }], 'Stop keeps where the sound was');
   w.ready(); eq([w.said[w.said.length - 2].t, w.from[w.from.length - 2], w.from[w.from.length - 1]], ['It has some sentences in it, and each one is short enough.', [2345, K], [0, '']], 'and Play goes on there, with the next piece from its start');
@@ -92,6 +92,8 @@ const ids = w => w.said.map(x => x.id);
   w.at = null; w.c.toggle(); w.ready(); w.ev({ start: '1:0', ms: 0 }); eq([w.page, w.mark], [0, null], 'from the first letter it is on the page of the first letter');
   // A sound file that cannot be made: Android speaks from there, and nobody is told.
   w = world(); w.ready(); w.ev({ start: '1:0', ms: 0 }); w.ev({ done: '1:0' }); w.ev({ fallback: 'file', id: '1:1' }); eq([w.how, w.messages, w.playing], [2, [], true]); w.ev({ ready: true, max: 4000, voice: 'x' }); eq([w.said[w.said.length - 2].t.slice(0, 11), w.from[w.from.length - 2]], ['It has some', [0, '']]); w.ev({ start: '2:0', ms: 0 }); eq(w.whys.pop(), '');
+  // The moment of the device's voice is not lost when the Google voice fails at the first piece, only when it had begun.
+  for (const began of [false, true]) { w = world(); w.last = [0, 15]; w.mark = { ms: 2345, key: K }; w.c.toggle(); w.ev({ ready: true, max: 1200, voice: 'en-US-Wavenet-A' }); eq(w.from[0], [2345, K]); if (began) w.ev({ start: '1:0', ms: 0 }); w.ev({ fallback: 'quota', id: '1:0' }); w.from = []; w.ev({ ready: true, max: 4000, voice: 'x' }); eq(w.from[0], began ? [0, ''] : [2345, K]); if (!began) { w.ev({ start: '2:0', ms: 2045 }); eq(w.mark, { ms: 2045, key: K }); } }
   // The Google voice that fails gives the rest to the voice of the device, as files.
   w = world(); w.c.toggle(); w.ev({ ready: true, max: 1200, voice: 'en-US-Wavenet-A' }); w.ev({ start: '1:0', ms: 0 }); w.ev({ fallback: 'no_answer', id: '1:1' }); eq([w.how, w.messages.length], [1, 1]); w = world(); w.c.toggle(); w.ev({ fallback: 'offline', id: '' }); eq([w.how, w.messages.length], [1, 1]);
 })().catch(e => { console.error(e); process.exit(1); });

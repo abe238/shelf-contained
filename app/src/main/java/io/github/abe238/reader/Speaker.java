@@ -76,6 +76,7 @@ final class Speaker {
     private int limit;
     private final LinkedHashSet<String> out = new LinkedHashSet<>();  // The pieces that are not over, in order.
     private boolean onScreen, bookOpen;
+    private String last = "";  // Where the session ended by itself. A Stop can come before the page has heard of that.
 
     Speaker(Factory factory, Sink sink) {
         this.factory = factory;
@@ -103,6 +104,7 @@ final class Speaker {
         synchronized (this) {
             if (!onScreen || !bookOpen) return 0;
             old = drop();
+            last = "";
             mine = ++session;
             e = engine = factory.make(new Events() {
                 @Override public void started(String id, long ms) { began(mine, id, ms); }
@@ -132,7 +134,7 @@ final class Speaker {
     String stop(String reason) {
         Engine e;
         String at;
-        synchronized (this) { at = at(); e = end(reason); }
+        synchronized (this) { at = engine == null ? last : at(); e = end(reason); }
         shut(e);
         return at;
     }
@@ -220,6 +222,7 @@ final class Speaker {
     /** Ends the session, with the lock held. The engine it gives back, if any, has to be shut without the lock. */
     private Engine end(String reason) {
         Mark m = engine == null || !ready ? null : engine.at();
+        if (m != null) last = put(new JSONObject(), m).toString();
         Engine e = drop();
         if (e != null) try { sink.event(put(new JSONObject().put("s", session).put("stopped", reason), m).toString()); }
         catch (JSONException never) { }

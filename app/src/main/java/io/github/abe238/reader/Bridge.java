@@ -27,6 +27,7 @@ final class Bridge {
     @JavascriptInterface public boolean removeBook(String id) {
         if (!Shelf.isId(id) || !MainActivity.shelf.remove(id)) return false;
         MainActivity.cloud.remove(id);  // What was read aloud goes with the book.
+        DeviceClips.clear(app);
         return true;
     }
 

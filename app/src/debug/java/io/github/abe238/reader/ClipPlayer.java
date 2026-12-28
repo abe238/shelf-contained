@@ -14,7 +14,7 @@ final class ClipPlayer implements ClipVoice.Player {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile long from = -1, since, length;
 
-    @Override public void play(File clip, long at, ClipVoice.Heard heard) {
+    @Override public void play(File clip, long at, long of, ClipVoice.Heard heard) {
         long ms;
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try (FileInputStream in = new FileInputStream(clip)) {
@@ -26,7 +26,7 @@ final class ClipPlayer implements ClipVoice.Player {
         } finally {
             try { r.release(); } catch (Exception ignored) { }
         }
-        long begin = at < ms ? at : 0;
+        long begin = ClipVoice.begin(at, of, ms);
         length = ms;
         since = SystemClock.elapsedRealtime();
         from = begin;

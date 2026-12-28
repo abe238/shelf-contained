@@ -50,7 +50,8 @@ public class ClipVoiceTest {
 
     private ClipVoice voice() {
         ClipVoice.Player player = new ClipVoice.Player() {
-            @Override public void play(File clip, long from, ClipVoice.Heard h) {
+            @Override public void play(File clip, long ms, long of, ClipVoice.Heard h) {
+                long from = ClipVoice.begin(ms, of, 3000);
                 String text = FakeGoogle.read(clip);
                 if (text.equals(bad)) {
                     h.broken();
@@ -354,6 +355,15 @@ public class ClipVoiceTest {
         v.close();
     }
 
+    @Test public void aSoundOfAnotherLengthGoesOnAtTheSameWord() {
+        assertEquals(1700, ClipVoice.begin(2000, 3000, 3000));
+        assertEquals("twice as slow", 3700, ClipVoice.begin(2000, 3000, 6000));
+        assertEquals("a player that does not know the length", 0, ClipVoice.begin(2000, 3000, -1));
+        assertEquals("damaged", 0, ClipVoice.begin(5000, 3000, 3000));
+        assertEquals("no other key", 0, ClipVoice.begin(2000, 0, 3000));
+        assertEquals("the end is still heard", 2700, ClipVoice.begin(3000, 3000, 3000));
+    }
+
     @Test public void tellsWhereTheSoundIs() throws Exception {
         ClipVoice v = ready("open en-US-Wavenet-A 1200");
         assertNull("nothing yet", v.at());
@@ -361,7 +371,7 @@ public class ClipVoiceTest {
         v.say("0", "One.", 0, "");
         until("start 0");
         assertEquals("0 1234", v.at().id + " " + v.at().ms);
-        assertTrue(v.at().key, v.at().key.matches("[0-9a-f]{64}"));
+        assertTrue(v.at().key, v.at().key.matches("[0-9a-f]{64}\\.3000"));
         main.submit(waiting::done).get();
         position = -1;
         assertEquals("between two pieces it is the end of the last one", "0 3000", v.at().id + " " + v.at().ms);

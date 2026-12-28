@@ -22,7 +22,7 @@ public class ClipPlayerTest {
 
     private final List<String> heard = new ArrayList<>();
     private Fake now;
-    private long from;
+    private long from = -ClipVoice.BACK, of = 2500;
     private boolean startThrows, prepareThrows, releaseThrows, sourceThrows, gone;
     private final List<String> order = new ArrayList<>();
 
@@ -55,7 +55,7 @@ public class ClipPlayerTest {
     private void play() throws Exception {
         File clip = new File(dir.getRoot(), "a.mp3");
         if (!gone) clip.createNewFile();
-        player.play(clip, from, new ClipVoice.Heard() {
+        player.play(clip, from + ClipVoice.BACK, of, new ClipVoice.Heard() {
             @Override public void started(long ms, long from) { heard.add("started " + ms + (from > 0 ? " at " + from : "")); }
             @Override public void done() { heard.add("done"); }
             @Override public void broken() { heard.add("broken"); }
@@ -131,7 +131,6 @@ public class ClipPlayerTest {
     @Test public void goesOnInTheMiddleAndIsSilentUntilItIsThere() throws Exception {
         from = 1700;
         play();
-        assertEquals("before it plays, the place is the one it was given", 1700, player.at());
         now.prepared.onPrepared(now);
         assertEquals("not a sound from the wrong place", Arrays.asList("source", "attributes", "seek 1700"), order);
         assertTrue(heard.isEmpty());
@@ -145,8 +144,9 @@ public class ClipPlayerTest {
         assertEquals(-1, player.at());
     }
 
-    @Test public void aPlaceBehindTheEndIsTheBeginning() throws Exception {
-        from = 2500;
+    @Test public void aPlaceInAnotherSoundIsTheBeginning() throws Exception {
+        from = 1000;
+        of = 0;
         play();
         now.prepared.onPrepared(now);
         assertEquals(Arrays.asList("started 2500"), heard);

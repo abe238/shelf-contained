@@ -635,6 +635,7 @@
   function turnedTo(e) { if (saidAt() >= 0) here.said.e = e; }
   function saidAt() { return here.said && here.said.s === chap ? here.said.a : -1; }
   function toSaid() {
+    if (broken) return; // The chapter could not be read this time. Its place stays.
     if (saidAt() >= bareLength($('c').textContent)) here.said = undefined; // From a damaged backup. It would open the last page and finish the book.
     var a = saidAt(), p = a > 0 ? find({ offset: a }) : 0; if (p > page) { anchor = null; go(p); } // On a smaller screen than last time the page can end before the sentence.
   }

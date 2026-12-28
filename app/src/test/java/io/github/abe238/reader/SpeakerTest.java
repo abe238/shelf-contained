@@ -442,6 +442,7 @@ public class SpeakerTest {
         JSONObject e = heard.get(heard.size() - 1);
         assertEquals("focus 1:0 4321 abc", e.getString("stopped") + " " + e.getString("id") + " " + e.getLong("ms") + " " + e.getString("key"));
         assertEquals("", speaker.at());
+        assertEquals("a tap on Stop before the page has heard of it", 4321, new JSONObject(speaker.stop("pause")).getLong("ms"));
         ready("en", 100);
         last().at = new Speaker.Mark("2:0", 99, "abc");
         assertEquals(99, new JSONObject(speaker.stop("pause")).getLong("ms"));

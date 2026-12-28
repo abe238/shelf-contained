@@ -16,14 +16,16 @@ class ClipPlayer implements ClipVoice.Player {
 
     MediaPlayer make() { return new MediaPlayer(); }
 
-    @Override public void play(File clip, long from, ClipVoice.Heard heard) {
+    @Override public void play(File clip, long ms, long of, ClipVoice.Heard heard) {
         close();
-        begun = from;
+        begun = 0;
         final MediaPlayer p = now = make();
         p.setOnPreparedListener(x -> {
             if (now != p) return;
             try {
-                if (from <= 0 || from >= p.getDuration()) { start(p, 0, heard); return; }
+                long from = ClipVoice.begin(ms, of, p.getDuration());
+                if (from <= 0) { start(p, 0, heard); return; }
+                begun = from;
                 p.setOnSeekCompleteListener(y -> { if (now == p && begun >= 0) start(p, from, heard); });  // It moves while others work, and must not sound before it is there.
                 seek(p, (int) from);
             } catch (RuntimeException e) {  // Nobody else would hear of it here.
@@ -86,6 +88,7 @@ class ClipPlayer implements ClipVoice.Player {
         static void seek(MediaPlayer p, int ms) { p.seekTo(ms, MediaPlayer.SEEK_CLOSEST); }
     }
 
+    /** The player has locks of its own, and one that was let go throws. So this may come from another thread. */
     @Override public long at() {
         MediaPlayer p = now;
         long b = begun;

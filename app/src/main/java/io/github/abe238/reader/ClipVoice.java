@@ -16,8 +16,8 @@ import java.util.concurrent.Executor;
 final class ClipVoice implements Speaker.Engine {
     /** Plays one clip at a time. Called on main, and answers on main. */
     interface Player {
-        /** Begins at the moment from, in milliseconds, or at 0 when the clip is not that long. */
-        void play(File clip, long from, Heard heard);
+        /** Begins at begin(ms, of, length), once it knows how long the clip is. */
+        void play(File clip, long ms, long of, Heard heard);
         /** Where it is in the clip, in milliseconds, or -1 when nothing plays. Any thread. */
         long at();
         /** Silent at once. No answer comes after it. Safe to call twice. */
@@ -37,7 +37,7 @@ final class ClipVoice implements Speaker.Engine {
     /** Where the clips come from. Asked on main, answers on any thread, in order. */
     interface Source {
         void open(String lang, Speaker.Opened done);
-        /** The sound of a text. The code is empty when all is well, and the clip is null when there is nothing to hear in it. The name of the file, up to the dot, stands for exactly this sound. */
+        /** The sound of a text. The code is empty when all is well. The name of the file, up to the dot, stands for exactly this sound. */
         void clip(String text, Cloud.Clip to);
         /** This clip cannot be played. */
         void broken(File clip);
@@ -74,17 +74,23 @@ final class ClipVoice implements Speaker.Engine {
         /** A reading that goes on begins this much earlier, because half a word is hard to follow. */
     static final int BACK = 300;
 
+    /** Where a clip begins that was left at ms, when it was as long as of. The same text can come out a little longer or shorter the next time, or much, when a speech app has a speed of its own. */
+    static long begin(long ms, long of, long length) {
+        if (ms <= 0 || of <= 0 || length <= 0 || ms > of) return 0;
+        return Math.max(0, Math.round((double) ms * length / of) - BACK);
+    }
+
     private static final class Piece {
-        final String id, text, key;
-        final long from;
+        final String id, text, key;  // key: the name of the clip, a dot, and its length.
+        final long ms;
         boolean asked;
         String code;  // Null until there is an answer, then empty or why there is no clip.
         File clip;
 
-        Piece(String id, String text, long from, String key) {
+        Piece(String id, String text, long ms, String key) {
             this.id = id;
             this.text = text;
-            this.from = from;
+            this.ms = ms;
             this.key = key;
         }
     }
@@ -168,13 +174,6 @@ final class ClipVoice implements Speaker.Engine {
             give(p, p.code);
             return;
         }
-        if (p.clip == null) {  // Nothing to hear.
-            queue.poll();
-            events.started(p.id, 0);
-            events.done(p.id);
-            if (!closed) next();
-            return;
-        }
         playing = true;
         final String key = key(p.clip);
         final Heard heard = new Heard() {
@@ -185,7 +184,7 @@ final class ClipVoice implements Speaker.Engine {
                 if (closed || over) return;
                 length = ms;
                 limit(this, MARGIN + (ms > 0 ? ms - from : LONGEST));
-                now = new Speaker.Mark(p.id, -1, key);
+                now = new Speaker.Mark(p.id, -1, key + "." + Math.max(0, ms));
                 events.started(p.id, from);
             }
 
@@ -194,7 +193,7 @@ final class ClipVoice implements Speaker.Engine {
                 over = true;
                 playing = false;
                 watch++;
-                now = length > 0 ? new Speaker.Mark(p.id, length, key) : null;
+                now = length > 0 ? new Speaker.Mark(p.id, length, key + "." + length) : null;
                 queue.poll();
                 events.done(p.id);
                 if (!closed) next();
@@ -214,7 +213,9 @@ final class ClipVoice implements Speaker.Engine {
             }
         };
         limit(heard, MARGIN);
-        try { player.play(p.clip, key.equals(p.key) ? Math.max(0, p.from - BACK) : 0, heard); } catch (RuntimeException e) { heard.failed(); }
+        long of = 0;
+        if (p.key != null && p.key.startsWith(key + ".")) try { of = Long.parseLong(p.key.substring(key.length() + 1)); } catch (NumberFormatException damaged) { }
+        try { player.play(p.clip, p.ms, of, heard); } catch (RuntimeException e) { heard.failed(); }
     }
 
     /** A player that says nothing more would leave the reading silent for good. After this time the voice of the device goes on. */
@@ -231,6 +232,7 @@ final class ClipVoice implements Speaker.Engine {
     /** Nothing more is sent from here on, also when main is busy. */
     @Override public void close() {
         closed = true;
+        main.execute(player::close);  // Silence first. A speech app can take its time to stop.
         source.end();
         main.execute(this::finish);
     }
@@ -238,8 +240,8 @@ final class ClipVoice implements Speaker.Engine {
     private void finish() {
         closed = true;
         queue.clear();
-        source.end();
         player.close();
+        source.end();
         sound.close();
     }
 }

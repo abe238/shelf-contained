@@ -91,13 +91,13 @@ public class DeviceClipsTest {
         assertEquals("the newest", 20, made.size());
     }
 
-    @Test public void aFileWithoutSoundIsSilenceAndAnEmptyOneAFault() {
+    @Test public void aFileWithoutSoundIsAFault() {
         DeviceClips c = clips();
         size = 44;
         ask(c, "One.");
         size = 0;
         ask(c, "Two.");
-        assertEquals(Arrays.asList(":none", "file:none"), heard);
+        assertEquals(Arrays.asList("file:none", "file:none"), heard);
         assertEquals("neither is kept", 0, files().length);
     }
 
